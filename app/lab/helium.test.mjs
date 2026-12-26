@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { destination, lanesFor, plan, slotFingerprint, recoverSlots } from '../helium/model.mjs';
 
@@ -128,4 +129,31 @@ test('sparse slots require exact ordered, unambiguous labels, colors and profile
     {},
   );
   assert.ok(!JSON.stringify(record).includes('Reading'));
+});
+
+test('bridge requests only the reviewed local capabilities and excludes private windows', () => {
+  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const manifest = JSON.parse(read('../helium/manifest.json'));
+  const pkg = JSON.parse(read('../../package.json'));
+  assert.equal(manifest.manifest_version, 3);
+  assert.equal(manifest.name, 'Plico');
+  assert.equal(manifest.version, pkg.version);
+  assert.equal(manifest.incognito, 'not_allowed');
+  assert.deepEqual(manifest.permissions.toSorted(), [
+    'favicon',
+    'nativeMessaging',
+    'search',
+    'storage',
+    'tabGroups',
+    'tabs',
+  ]);
+  for (const key of [
+    'host_permissions',
+    'optional_host_permissions',
+    'optional_permissions',
+    'content_scripts',
+    'externally_connectable',
+    'web_accessible_resources',
+  ])
+    assert.equal(manifest[key], undefined, key);
 });
