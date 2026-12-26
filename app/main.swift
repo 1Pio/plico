@@ -18,9 +18,25 @@ Engine.enter()
     Engine.leave()
     exit(0)
   }
+  if action == "--refresh-bridge" {
+    if HeliumRegistration.isEnabled && !HeliumRegistration.paths.matchesBundle {
+      do {
+        let lock = try HeliumRegistration.paths.acquire()
+        defer { close(lock) }
+        try HeliumRegistration.enable()
+        guard HeliumRegistration.paths.matchesBundle else { throw HeliumSetupError.changed }
+        print("Verified Helium bridge update. Reload Plico in helium://extensions.")
+      } catch {
+        fputs(error.localizedDescription + "\n", stderr)
+        exit(65)
+      }
+    }
+    Engine.leave()
+    exit(0)
+  }
   if action == "--diagnose" {
     print(
-      "Accessibility:", AXIsProcessTrusted(), "Ardia CLI:", Ardia.cliAvailable,
+      "Shortcuts: native registrations", "Ardia CLI:", Ardia.cliAvailable,
       "Helium registered:", HeliumRegistration.isEnabled, "legacy active:",
       HeliumRegistration.legacyRunning)
     print(
@@ -63,6 +79,7 @@ let session = Session(helium == nil ? "Ardia" : "Helium", history)
 var adapter: Ardia?
 var input: Input?
 var monitor: Any?
+var panelKeys: PanelShortcuts?
 var activity: NSObjectProtocol?
 var termination: NSObjectProtocol?
 var ribbon: Overlay?
@@ -75,6 +92,7 @@ func finish() {
 }
 
 func ownKeyboard() {
+  if let board, !demoTest && !panelTest { panelKeys = PanelShortcuts(board.panel, session) }
   monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { event in
     guard demoTest || (board?.panel.isKeyWindow == true && app.isActive) else { return event }
     let f = event.modifierFlags
@@ -112,7 +130,9 @@ func display(_ s: Scene?, _ compact: Scene?) {
       session.scroll(direction)
     }
     board?.show(s, visible: !benchmark && !demoTest && !panelTest)
+    if let input { board?.focusKeys(input, enabled: session.mode.takesFocus) }
   } else {
+    if let input { board?.focusKeys(input, enabled: false) }
     board?.hide()
     if let compact, !demo && !benchmark {
       if ribbon == nil { ribbon = Overlay(ribbon: true) }
@@ -125,6 +145,9 @@ func display(_ s: Scene?, _ compact: Scene?) {
 SiteIcons.shared.changed = { board?.board.needsDisplay = true }
 session.render = display
 if test {
+  #if !DAILY
+    checkKeyboard(sample())
+  #endif
   try runLab(session, Overlay(), root.appendingPathComponent("build/Lab/preview.png"))
   finish()
 } else if demo {
@@ -172,7 +195,23 @@ if test {
       if key == 38 { precondition(session.draft?.candidate == "2-1") }
     }
     precondition(fixture.active == "2-0" && board?.panel.canBecomeKey == true)
-    print("Demo keeps focusable navigator after two selections")
+    for mask: NSEvent.ModifierFlags in [[.command, .shift], [.shift]] {
+      for kind in [NSEvent.EventType.keyDown, .keyUp] {
+        app.sendEvent(
+          NSEvent.keyEvent(
+            with: kind, location: .zero, modifierFlags: mask,
+            timestamp: ProcessInfo.processInfo.systemUptime,
+            windowNumber: board!.panel.windowNumber,
+            context: nil, characters: "$", charactersIgnoringModifiers: "4", isARepeat: false,
+            keyCode: 21)!)
+      }
+      precondition(
+        session.draft?.layout.last?.slot == 4
+          && session.draft?.layout.last?.tabs.first?.id == fixture.active)
+      precondition(session.press(Chord(code: 53, cmd: false)))
+      precondition(session.mode == .latched && session.draft?.changed == false)
+    }
+    print("PASS Practice focus, repeated selections, Cmd Shift 4 and Shift 4 with cancellation")
     finish()
   }
   DispatchQueue.main.async {
@@ -222,7 +261,7 @@ if test {
           DispatchQueue.main.asyncAfter(deadline: .now() + 8) { exit(1) }
           return
         }
-        print("Ardia workspace rendered in focusable panel. No event tap installed.")
+        print("Ardia workspace rendered in focusable panel.")
         finish()
       }
       ownKeyboard()
@@ -235,7 +274,7 @@ if test {
   } else {
     input = Input(pid, session)
     if input?.install() != true {
-      fputs("No Accessibility access. Keyboard control off.\n", stderr)
+      fputs("Could not install shortcut handler.\n", stderr)
     }
   }
   if let helium {

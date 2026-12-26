@@ -32,8 +32,8 @@ python3 app/lab/helium.py --smoke
 python3 app/lab/helium.py --idle
 ```
 
-For manual panel input run `python3 app/lab/ardia.py board` with the hidden lab stopped. This opens a disposable window and a keyable panel. Browser-focused tests need explicit Accessibility access for the correct app. Keep focus stable and use only disposable tabs. Verify keyboard interception on harmless navigation first. Do not send native Command-Shift-K to a personal window.
+For manual panel input run `python3 app/lab/ardia.py board` with the hidden lab stopped. This opens a disposable window and a keyable panel. Verify that Command-Shift-4 moves the selected sample tab into stack 4 in Practice. Press Escape to dismiss the screenshot cursor if the system takes priority. Test Shift-4 and check that registrations are released on focus loss. Keep focus stable and use only disposable tabs. Verify keyboard interception on harmless navigation first. Do not send native Command-Shift-K to a personal window.
 
 ## Release checks
 
-Check the versions in the app plist, extension manifest and package metadata. Verify a clean build with Apple tools alone. Inspect public diffs and history for personal data and generated files. Run browser tests separately from CI. Verify the exact installed signature, registration, reconnect, permission grants and revocation, window matching, encrypted saves after restart and physical keyboard behavior. Keep a verified rollback copy. Record the limits in [qualification](QUALIFICATION.md). A public source PR does not distribute or notarize an app.
+Check the versions in the app plist, extension manifest and package metadata. Verify a clean build with Apple tools alone. Inspect public diffs and history for personal data and generated files. Run browser tests separately from CI. Verify the exact installed signature, registration, reconnect, shortcut registration and release, window matching, encrypted saves after restart and physical keyboard behavior. Keep a verified rollback copy. Record the limits in [qualification](QUALIFICATION.md). A public source PR does not distribute or notarize an app.

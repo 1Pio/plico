@@ -1,10 +1,12 @@
 # Architecture
 
-Plico is a menu bar app with two browser-specific connections. `app/main.swift` selects the daily controller, Practice or a lab process. `app/Daily.swift` owns browser activation, permission checks, storage choices and teardown. The installer uses a separately signed daily bundle. Test fixtures live in marked directories and never register a test host in a normal profile.
+Plico is a menu bar app with two browser-specific connections. `app/main.swift` selects the daily controller, Practice or a lab process. `app/Daily.swift` owns browser activation, connection checks, storage choices and teardown. The installer uses a separately signed daily bundle. Test fixtures live in marked directories and never register a test host in a normal profile.
 
 ## Navigation
 
-`Input.swift` installs a process-specific event tap for the paired browser. It checks frontmost PID, focus, accessibility role, geometry where available and Secure Input. It passes ordinary typing through when the navigator is closed. A browser click, losing focus or a changed draft cancels editing.
+When the browser is frontmost, `Input.swift` registers the current mode's shortcuts with `RegisterEventHotKey`. The OS treats these as global registrations. Plico unregisters them on deactivation, checks the foreground PID and browser snapshot again on delivery, and ignores retired registration IDs. While Ardia is connecting it reserves Command-Shift-K to guard against the browser's close-other-tabs command. Secure Input suspends handling. Browser operations independently check their target window and revision. There is no Accessibility inspection of individual dialogs.
+
+Plico samples modifier flags every 100 ms while a browser is paired and every 8 ms while Command or Control is down. A registered chord starts navigation immediately. The strip can become key without activating the menu app for latched navigation, editing, search and recovery. Text events stay in that window. Practice registers Command-Shift-number only while its window is key and the app is active.
 
 `Session.swift` owns the gesture state and holds a single request in flight. It queues up to 64 simple navigation inputs during an activation and requires a matching acknowledgement and target before continuing. It drops queued work on focus loss. `Draft.swift` maps tab identities to dense integers, holds the proposed ordering separately and materializes native lanes on moves. `Engine.swift` selects the Blood core in `app/core` or the equivalent Swift path at build time. The historical C++ model remains only as a differential test reference.
 

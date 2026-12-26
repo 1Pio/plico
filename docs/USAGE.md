@@ -1,6 +1,6 @@
 # Using Plico
 
-Hold Command for 150 ms to look around, or use a shortcut immediately. Loose tabs appear as individual icons. Numbered clusters represent stacks. The selected stack opens vertically around the highlighted tab. A dot marks the current browser page and an outline marks a moved tab. The position indicator shows a tab's index or its stack name and position. Disable the indicator in Browsers if you prefer.
+Hold Command briefly to look around, or use a shortcut immediately. Loose tabs appear as individual icons. Numbered clusters represent stacks. The selected stack opens vertically around the highlighted tab. A dot marks the current browser page and an outline marks a moved tab. The position indicator shows a tab's index or its stack name and position. Disable the indicator in Browsers if you prefer.
 
 | Shortcut                              | Action                                                                |
 | ------------------------------------- | --------------------------------------------------------------------- |
@@ -15,6 +15,8 @@ Hold Command for 150 ms to look around, or use a shortcut immediately. Loose tab
 | Command-W while the navigator is open | Close the highlighted tab                                             |
 | Command-M                             | Toggle mute                                                           |
 | Command-Option-R                      | Preview an earlier layout, choose with arrows and restore with Return |
+
+In Practice or after Command-B, use H, J, K, L, arrows and numbers without Command. Shift-4 sends the selected tab to stack 4. Return applies the change and Escape cancels it. This also works when macOS or another app handles Command-Shift-4. Plico leaves system screenshot settings alone.
 
 **Use Command-Shift-Up in Ardia.** Native Command-Shift-K can close all other tabs when Plico is unavailable. In an unpaired or protected window, browser shortcuts may take effect. Plico never changes the browser's shortcut settings.
 

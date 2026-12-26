@@ -59,7 +59,7 @@ final class Helium {
         !command.contains("--guest"), !command.contains("--incognito"),
         Bundle.main.bundleIdentifier == "cc.helwig.plico",
         HeliumRegistration.paths.matchesBundle, !HeliumRegistration.legacyRunning,
-        Self.official(parent), AXIsProcessTrusted()
+        Self.official(parent)
       else { return nil }
       profile = HeliumRegistration.paths.root.appendingPathComponent("Helium")
       isDaily = true
@@ -75,7 +75,7 @@ final class Helium {
     finish?()
   }
   private func claim(_ scope: String) -> Bool {
-    guard AXIsProcessTrusted(), !HeliumRegistration.legacyRunning,
+    guard !HeliumRegistration.legacyRunning,
       let fd = try? HeliumRegistration.paths.acquire()
     else { return false }
     let watcher = DispatchSource.makeFileSystemObjectSource(
@@ -95,7 +95,7 @@ final class Helium {
   private func accept(_ snapshot: Snapshot, scope: String, receive: (Snapshot) -> Void) {
     guard disconnected != nil else { return }
     if isDaily {
-      guard getppid() == pid, AXIsProcessTrusted(), registration != nil || claim(scope) else {
+      guard getppid() == pid, registration != nil || claim(scope) else {
         end()
         return
       }
@@ -173,7 +173,7 @@ final class Helium {
     guard disconnected != nil else { return }
     if isDaily {
       guard registration != nil, getppid() == pid, HeliumRegistration.isEnabled,
-        !HeliumRegistration.legacyRunning, AXIsProcessTrusted()
+        !HeliumRegistration.legacyRunning
       else {
         end()
         return

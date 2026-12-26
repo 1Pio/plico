@@ -376,7 +376,8 @@ final class Board: NSView {
 }
 
 final class NavigatorPanel: NSPanel {
-  override var canBecomeKey: Bool { !styleMask.contains(.nonactivatingPanel) }
+  var acceptsKeys = false
+  override var canBecomeKey: Bool { acceptsKeys || !styleMask.contains(.nonactivatingPanel) }
 }
 
 extension Strip {
@@ -449,6 +450,10 @@ final class Overlay {
     material.addSubview(glass)
     material.addSubview(veil)
     root.addSubview(board)
+  }
+  func focusKeys(_ input: Input, enabled: Bool) {
+    (panel as? NavigatorPanel)?.acceptsKeys = enabled
+    input.focus(enabled ? panel : nil)
   }
   func show(_ s: Scene, visible: Bool = true) {
     let screen =

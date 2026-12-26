@@ -50,7 +50,7 @@ func runLab(_ session: Session, _ overlay: Overlay, _ output: URL) throws {
   search.receive(initial)
   precondition(search.press(Chord(code: 17)) && search.mode == .search)
   let clickInput = Input(0, search)
-  precondition(!clickInput.handle(.leftMouseDown, CGEvent(source: nil)!))
+  clickInput.cancelPanel()
   precondition(search.mode == .hidden)
   search.authorized = { true }
   precondition(search.press(Chord(code: 41)) && search.mode == .edit)

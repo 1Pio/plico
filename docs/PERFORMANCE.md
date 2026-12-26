@@ -8,9 +8,9 @@ A Helium extension peer measured 19.74 ms median and 39.27 ms p95 to the second 
 
 | Idle sample                      | Physical footprint | CPU, one core | Interrupt wakeups/s |
 | -------------------------------- | -----------------: | ------------: | ------------------: |
-| Installed menu app, disconnected |          12.45 MiB |        0.007% |                0.20 |
+| Installed menu app, disconnected |          12.28 MiB |      0.00046% |                0.10 |
 | Ardia inactive                   |          10.33 MiB |        0.008% |                0.27 |
 | Ardia listening with CLI         |          23.11 MiB |        0.336% |               29.99 |
 | Helium host                      |           8.63 MiB |        0.006% |                0.30 |
 
-The installed Plico menu app was sampled for 10 seconds with Accessibility off, both connections idle and no helper processes. The Ardia lab samples span 15 seconds. The listening total includes the signed CLI child, about 9.6 MiB. It stops on loss of foreground focus in browser mode. The 10-second Helium figure excludes the extension worker in the browser. These figures exclude the browser itself, Settings, visible panels and short-lived command peaks. Background load changes the results. No physical key-to-display timing is claimed.
+The installed menu app with native shortcuts was sampled for 10 seconds with both connections idle and no helper processes. The Ardia lab samples span 15 seconds. The listening total includes the signed CLI child, about 9.6 MiB. It stops on loss of foreground focus in browser mode. The 10-second Helium figure excludes the extension worker in the browser. These figures exclude the browser itself, Settings, visible panels and short-lived command peaks. Background load changes the results. The new input path has no modifier timer while disconnected. While paired, the timer runs at 10 Hz and increases to 125 Hz while Command or Control is down. The browser fixtures do not measure the foreground modifier timer. No physical key-to-display timing is claimed.

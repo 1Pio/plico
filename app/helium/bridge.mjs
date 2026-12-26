@@ -388,7 +388,7 @@ function connect() {
       channel = null;
       chrome.action.setBadgeText({ text: '!' });
       chrome.action.setTitle({
-        title: 'Plico disconnected. Check setup and Accessibility, then click to retry.',
+        title: 'Plico disconnected. Check Plico settings, then click to retry.',
       });
       const delay = [300, 1200, 4800][failures++];
       if (delay) retry = setTimeout(connect, delay);

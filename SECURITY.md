@@ -4,7 +4,8 @@ Plico is local software. No account, analytics service or remote Plico server is
 
 ## Access
 
-- macOS Accessibility is a powerful grant. Plico uses a process-specific event tap and checks foreground focus, window identity and Secure Input. The navigator reads shortcuts. The Helium search field receives text while open and reads the clipboard on Command-V. Command-Shift-C in Helium writes the current full address to the clipboard. Plico does not log keystrokes or clipboard contents.
+- Plico registers specific macOS hotkeys on focus changes. A registration is global while active. Plico checks the foreground process, the browser's reported focus and Secure Input before acting. It samples modifier state for hold and release. It does not install a keyboard event tap or require Accessibility, Input Monitoring or System & App Protection Override.
+- Text entry is local to Plico's focused panel. The Helium search field reads the clipboard on Command-V. Command-Shift-C in Helium writes the current full address to the clipboard. Plico does not log keystrokes or clipboard contents.
 - Ardia's official Command Line plugin supplies workspace state, change notifications and favicons. Plico verifies the signed browser and CLI, checks the running browser's lock and local socket, and sends supported operations through the CLI. Requests with page data use standard input. Plico does not grant itself browser or agent permissions.
 - The Helium extension uses `tabs`, `tabGroups`, `nativeMessaging`, `storage`, `search` and `favicon`. It has no debugger, history, bookmarks, site permissions or content scripts. Incognito use is disabled. Plico accepts the extension's exact origin through the registered host and checks its signed browser parent, registration, bridge files and protocol. It rejects a second concurrent profile.
 - Plico needs no microphone, screen recording, administrator privileges or Full Disk Access. Practice uses sample tabs with no browser access.

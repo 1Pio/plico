@@ -70,20 +70,12 @@
     }
     @ViewBuilder var browsers: some View {
       row(
-        "Keyboard access",
-        model.trusted
-          ? "Accessibility allowed. Shortcuts are scoped to the connected browser."
-          : "Allow Plico in Privacy & Security → Accessibility to control tabs while the browser has focus.",
-        model.trusted ? "Manage…" : "Allow…"
-      ) { model.permission() }
-      Divider()
-      row(
         "Ardia",
         !model.cli
           ? "Enable Command Line in Ardia Settings → Plugins. No extension is needed."
           : model.state
             + ". Uses the official CLI to read tab titles, addresses and groups, and apply your commands.",
-        model.enabled ? "Disconnect" : "Connect", !model.enabled && (!model.trusted || !model.cli)
+        model.enabled ? "Disconnect" : "Connect", !model.enabled && !model.cli
       ) { model.toggleArdia() }
       Divider()
       row(
@@ -92,9 +84,9 @@
           ? "The original Plico is running. Keep it, or disable its extension before connecting Plico."
           : model.heliumStatus
             + ". Requires the included extension and a local native messaging host.",
-        model.bridge ? "Disconnect" : "Set up…", !model.bridge && (!model.trusted || model.legacy)
+        model.bridge ? "Disconnect" : "Set up…", !model.bridge && model.legacy
       ) { model.toggleBridge() }
-      if model.bridge {
+      if model.bridge && model.heliumStatus != "Connected" {
         HStack {
           Text(
             model.bridgeInstructions
@@ -113,6 +105,11 @@
           }))
       Toggle(
         "Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
+      Label(
+        "Shortcuts follow the active browser. No system permission is needed.",
+        systemImage: "keyboard"
+      ).font(.callout).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
     }
     @ViewBuilder var recovery: some View {
       Text("Keep the last eight layouts before tab loss").font(.headline)
@@ -158,7 +155,7 @@
         "In Ardia, use ⌘⇧↑ to move up. Native ⌘⇧K can close every other tab if Plico is unavailable."
       ).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
       Text(
-        "In Practice, click the strip to focus it. H J K L, numbers and arrows work without Command."
+        "In Practice or after ⌘B, use H J K L, numbers and arrows without Command. If macOS takes ⌘⇧4 for screenshots, use ⇧4 to move to stack 4."
       ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
     }
     func shortcut(_ key: String, _ label: String) -> some View {

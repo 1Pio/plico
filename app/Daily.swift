@@ -1,6 +1,5 @@
 #if DAILY
   import AppKit
-  import ApplicationServices
   import ServiceManagement
   import SwiftUI
 
@@ -40,6 +39,7 @@
       SiteIcons.shared.clear()
     }
     private func display(_ main: Scene?, _ mini: Scene?) {
+      if main == nil || suspended { board?.focusKeys(input, enabled: false) }
       guard !suspended else {
         board?.hide()
         ribbon?.hide()
@@ -54,6 +54,7 @@
           board = overlay
         }
         board?.show(main)
+        board?.focusKeys(input, enabled: session.mode.takesFocus)
       } else {
         board?.hide()
         if let mini, Preferences.showLocation || !mini.status.isEmpty {
@@ -104,7 +105,7 @@
       if let error = state.error {
         report?(session.browser == "Ardia" ? error : "Check Helium and retry.")
       } else if state.focused && input.paired() {
-        report?("Connected")
+        report?(input.conflict ? "Some shortcuts are in use. Try the arrow keys." : "Connected")
       } else {
         report?("Waiting for a matching browser window")
       }
@@ -131,7 +132,6 @@
     @Published var forget = ""
     @Published var message = ""
     @Published var state = "Off"
-    @Published var trusted = false
     @Published var enabled = Preferences.defaults.bool(forKey: "Ardia")
     @Published var bridge = false
     @Published var heliumStatus = "Off"
@@ -141,7 +141,7 @@
     @Published var legacy = false
     var inHost: Bool { host != nil }
     func runHost(_ bridge: Helium) -> Never {
-      guard bridge.isDaily, AXIsProcessTrusted() else { exit(77) }
+      guard bridge.isDaily else { exit(77) }
       host = bridge
       let c = BrowserConnection("Helium", pid: bridge.pid)
       guard c.input.install() else { exit(77) }
@@ -178,7 +178,7 @@
       }
       started = true
       refresh()
-      if action != "--background" && (!trusted || (!enabled && !bridge)) { showSettings() }
+      if action != "--background" && !enabled && !HeliumRegistration.isConnected { showSettings() }
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool)
       -> Bool
@@ -214,7 +214,6 @@
         keyEquivalent: "q")
     }
     func refresh() {
-      trusted = AXIsProcessTrusted()
       bridge = HeliumRegistration.isEnabled
       legacy = HeliumRegistration.legacyRunning
       heliumStatus =
@@ -222,9 +221,7 @@
         ? (legacy ? "Original companion running" : "Off")
         : (legacy
           ? "Disable the original extension"
-          : !trusted
-            ? "Needs Accessibility"
-            : HeliumRegistration.isConnected ? "Connected" : "Waiting for extension")
+          : HeliumRegistration.isConnected ? "Connected" : "Waiting for extension")
       if bridge && !HeliumRegistration.paths.matchesBundle {
         heliumStatus = "Bridge needs an update. Disconnect and set up again"
       }
@@ -243,13 +240,12 @@
     }
     func activity() {
       guard !inHost else { return }
-      guard enabled, trusted, cli, AXIsProcessTrusted() else {
+      guard enabled, cli else {
         if connection != nil { disconnect() }
         state =
           !enabled
           ? "Off"
-          : (!trusted || !AXIsProcessTrusted()
-            ? "Needs Accessibility" : "Enable Command Line in Ardia")
+          : "Enable Command Line in Ardia"
         return
       }
       let front = NSWorkspace.shared.frontmostApplication
@@ -284,7 +280,7 @@
       }
       let c = BrowserConnection("Ardia", pid: pid)
       guard c.input.install() else {
-        state = "Shortcut access unavailable. Recheck Accessibility."
+        state = "Shortcut dispatch unavailable. Reconnect to retry."
         return
       }
       do {
@@ -368,17 +364,6 @@
       view.layoutSubtreeIfNeeded()
       precondition(view.fittingSize.width == 525 && view.fittingSize.height == 568)
       print("Setup layout passed. No permissions requested.")
-    }
-    func permission() {
-      let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true]
-      _ = AXIsProcessTrustedWithOptions(options as CFDictionary)
-      if let url = URL(
-        string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
-      {
-        NSWorkspace.shared.open(url)
-      }
-      message =
-        "Allow Plico in Accessibility, then return here. If needed, quit and reopen the app."
     }
     func toggleArdia() {
       enabled.toggle()

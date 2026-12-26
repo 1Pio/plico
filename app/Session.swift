@@ -3,7 +3,12 @@ import QuartzCore
 
 enum Mode { case hidden, held, latched, recent, recovery, search, edit }
 
+extension Mode {
+  var takesFocus: Bool { self == .latched || self == .search || self == .edit || self == .recovery }
+}
+
 struct Chord {
+  static let digits = [18, 19, 20, 21, 23, 22, 26, 28, 25]
   let code: Int
   var cmd = true
   var shift = false
@@ -18,6 +23,7 @@ final class Session {
   var history: Checkpoints
   var send: ((Request) -> Void)?
   var render: ((Scene?, Scene?) -> Void)?
+  var inputChanged: (() -> Void)?
   var authorized: () -> Bool = { true }
   private(set) var base: Snapshot?
   private(set) var pending: String?
@@ -345,10 +351,10 @@ final class Session {
       return true
     }
     let arrows = [123, 124, 126, 125]
-    let numbers = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+    let numbers = Chord.digits
     let key = [4, 37, 40, 38].firstIndex(of: k.code)
-    let direction = arrows.firstIndex(of: k.code) ?? (k.cmd ? key : nil)
-    let slot = k.cmd ? numbers.firstIndex(of: k.code) : nil
+    let direction = arrows.firstIndex(of: k.code) ?? (k.cmd || mode == .latched ? key : nil)
+    let slot = k.cmd || mode == .latched ? numbers.firstIndex(of: k.code) : nil
     if (k.cmd || mode == .latched) && (direction != nil || slot != nil) {
       if pending != nil { return true }
       if mode != .latched { begin(.held) }
@@ -390,6 +396,7 @@ final class Session {
     commit()
   }
   func draw() {
+    inputChanged?()
     guard let s = base, authorized() else {
       render?(nil, nil)
       return

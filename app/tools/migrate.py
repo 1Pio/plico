@@ -158,6 +158,20 @@ def recover(backup):
     hashes = json.loads((backup / "migration.json").read_bytes())
     steps = layout(backup)
     require(len(hashes) == len(steps), "Incomplete migration record.")
+    staged, live = steps[4]
+    bridge = staged if staged.exists() else live
+    if bridge.exists() and payload(bridge) != hashes[4]:
+        app, _, _ = paths()
+        old.signature(app)
+        with tempfile.TemporaryDirectory(dir=backup) as folder:
+            reference = pathlib.Path(folder)
+            prepare(app, reference)
+            updated = payload(reference / "extension")
+            require(
+                payload(bridge) == updated and payload(reference / "host.json") == hashes[5],
+                "Bridge differs from both the migration record and installed Plico.",
+            )
+            hashes[4] = updated
     for (src, dest), digest in reversed(list(zip(steps, hashes))):
         if src.exists() and payload(src) == digest:
             continue
@@ -256,9 +270,22 @@ def test():
         old.installed()
     backup = migrate(lambda: None)
     require(not old.APP.exists() and paths()[1].exists(), "Incomplete handoff.")
+    journal = backup / "migration.json"
+    previous = json.loads(journal.read_bytes())
+    previous[4] = hashlib.sha256(b"previous bridge").hexdigest()
+    journal.write_bytes(canonical(previous))
+    bridge = old.EXTENSION / "bridge.mjs"
+    original = bridge.read_bytes()
+    bridge.write_bytes(b"unrecognized")
+    try:
+        recover(backup)
+        raise AssertionError("Expected changed bridge refusal")
+    except ValueError:
+        require(paths()[1].exists(), "Registration moved before bridge validation.")
+    bridge.write_bytes(original)
     recover(backup)
     recover(backup)
-    print("PASS interrupted migration, replacement and repeatable rollback")
+    print("PASS interruption, bridge update, tamper refusal and repeatable rollback")
 
 
 if __name__ == "__main__":

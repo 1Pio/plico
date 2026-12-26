@@ -25,5 +25,11 @@ daily="$PWD/build/Daily/Plico.app"
 "$daily/Contents/MacOS/Plico" --check-settings
 "$daily/Contents/MacOS/Plico" --check-demo
 codesign --verify --strict --deep "$daily"
+imports="$(xcrun nm -u "$daily/Contents/MacOS/Plico")"
+if grep -Eq '_(AXIsProcessTrusted|AXUIElementCreateApplication|CGEventTapCreate|CGRequest(Listen|Post)EventAccess)' <<< "$imports"; then
+  echo 'Unexpected privileged keyboard API in Plico.' >&2
+  exit 1
+fi
+echo 'PASS keyboard permission boundary'
 xcrun swift app/tools/install.swift --test
 python3 app/tools/migrate.py --test

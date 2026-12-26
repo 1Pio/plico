@@ -19,7 +19,7 @@ Choose **Practice**. Press 2, J and Return to visit the second tab in stack 2. T
 
 Run `bash Install.command` from the checkout. If you already use Plico Helium Companion, read the [migration and rollback instructions](docs/INSTALLATION.md) first. This source build is locally signed and has no Apple notarization.
 
-1. Open Plico from your Applications folder. In **Browsers**, choose **Allow** for macOS Accessibility. Return to Plico and choose **Recheck**.
+1. Open Plico from your Applications folder and choose **Browsers**. Shortcuts require no macOS privacy grant.
 2. In Ardia, enable the official Command Line plugin and choose **Connect** in Plico. Ardia keeps its own Command-T, default search engine and bangs.
 3. For Helium, choose **Set up** and load the supplied extension in one profile. Migrated users reload the existing extension once.
 4. Optional. In **Recovery**, enable encrypted local storage for each browser you want to protect across restarts. Otherwise layouts stay in memory.

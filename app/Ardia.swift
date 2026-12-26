@@ -265,7 +265,7 @@ final class Ardia {
       app.bundleIdentifier == Self.bundleID, profile.path == profile.resolvingSymlinksInPath().path
     else { throw ArdiaFailure.scope }
     if daily {
-      guard AXIsProcessTrusted(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid
       else { throw ArdiaFailure.scope }
     } else {
       guard profile.path.hasSuffix("/.local/ardia-lab/profile"),
