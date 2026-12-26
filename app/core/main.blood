@@ -1,0 +1,145 @@
+namespace plico
+
+priv fn wrap(index: u64, count: u64, direction: i32) -> u64 {
+    if direction == 1 { (index + 1) % count } else { (index + count - 1) % count }
+}
+
+priv fn locate(words: [u32], stride: u64, candidate: u32) -> Option<u64> {
+    let n = words.len() / stride
+    if n == 0 || n > 8192 || n * stride != words.len() { return .None }
+    let seen: Set<u32> = Set.with_capacity(n)
+    let found: Option<u64> = .None
+    for i in 0..n {
+        let id = words[i * stride]
+        if id == 0 || !seen.insert(id) { return .None }
+        if id == candidate { found = .Some(i) }
+        if stride == 2 {
+            let slot = words[2 * i + 1]
+            if slot > 4096 || (i > 0 && words[2 * i - 1] > slot) { return .None }
+        }
+    }
+    found
+}
+
+@export("plico_recent")
+pub fn recent(ids: [u32], candidate: u32, direction: i32) -> u32 {
+    if direction != 1 && direction != -1 { return 0 }
+    let .Some(i) = locate(ids, 1, candidate) else { return 0 }
+    ids[wrap(i, ids.len(), direction)]
+}
+
+@derive(Copy)
+priv struct Lane {
+    slot: u32
+    first: u64
+    end: u64
+}
+
+priv fn lane(pairs: [u32], slot: u32) -> Lane {
+    let n = pairs.len() / 2
+    let first = 0u64
+    while first < n && pairs[2 * first + 1] < slot { first += 1 }
+    let end = first
+    while end < n && pairs[2 * end + 1] == slot { end += 1 }
+    Lane { slot, first, end }
+}
+
+priv fn remembered(pairs: [u32], memory: [u32], target: Lane) -> u64 {
+    if target.slot > 0 && target.slot.to_u64() <= memory.len() {
+        let id = memory[target.slot.to_u64() - 1]
+        for i in target.first..target.end {
+            if pairs[2 * i] == id { return i }
+        }
+    }
+    target.first
+}
+
+priv fn adjacent(pairs: [u32], memory: [u32], source: Lane, i: u64, direction: i32) -> u64 {
+    let edge = if source.slot == 0 { i } else if direction == 1 { source.end - 1 } else { source.first }
+    let j = wrap(edge, pairs.len() / 2, direction)
+    let slot = pairs[2 * j + 1]
+    if slot == 0 { return j }
+    if slot == source.slot { return i }
+    remembered(pairs, memory, lane(pairs, slot))
+}
+
+priv fn select_row(pairs: [u32], mut memory: [u32], i: u64) -> u32 {
+    let id = pairs[2 * i]
+    let slot = pairs[2 * i + 1].to_u64()
+    if slot > 0 && slot <= memory.len() { memory[slot - 1] = id }
+    id
+}
+
+priv fn relocate(mut pairs: [u32], from: u64, to: u64, slot: u32) {
+    let id = pairs[2 * from]
+    let i = from
+    while i != to {
+        let next = if i < to { i + 1 } else { i - 1 }
+        pairs[2 * i] = pairs[2 * next]
+        pairs[2 * i + 1] = pairs[2 * next + 1]
+        i = next
+    }
+    pairs[2 * to] = id
+    pairs[2 * to + 1] = slot
+}
+
+priv fn transfer(mut pairs: [u32], mut memory: [u32], i: u64, target: Lane) {
+    let boundary = if target.slot == 0 { target.end } else { target.first }
+    let to = if boundary > i { boundary - 1 } else { boundary }
+    let old = pairs[2 * i + 1].to_u64()
+    if old > 0 && old <= memory.len() && memory[old - 1] == pairs[2 * i] { memory[old - 1] = 0 }
+    relocate(mut pairs, i, to, target.slot)
+    let _ = select_row(pairs, mut memory, to)
+}
+
+@export("plico_step")
+pub fn step(mut pairs: [u32], candidate: u32, mut memory: [u32], action: u32, arg: i32) -> u32 {
+    if memory.len() < 10 || memory.len() > 4096 || action < 1 || action > 6 { return 0 }
+    if action == 3 || action == 6 {
+        if arg < 1 || arg > 4096 { return 0 }
+    } else if arg != 1 && arg != -1 { return 0 }
+    let .Some(i) = locate(pairs, 2, candidate) else { return 0 }
+    let slot = pairs[2 * i + 1]
+    let source = lane(pairs, slot)
+    if action == 1 {
+        let j = adjacent(pairs, memory, source, i, arg)
+        return select_row(pairs, mut memory, j)
+    }
+    if action == 2 || action == 5 {
+        if slot == 0 { return candidate }
+        let j = source.first + wrap(i - source.first, source.end - source.first, arg)
+        if action == 2 { return select_row(pairs, mut memory, j) }
+        relocate(mut pairs, i, j, slot)
+        return candidate
+    }
+    if action == 4 {
+        if slot == 0 && (arg == -1 || i + 1 < source.end) {
+            if i == 0 && arg == -1 { return candidate }
+            let j = if arg == 1 { i + 1 } else { i - 1 }
+            relocate(mut pairs, i, j, 0)
+            return candidate
+        }
+        let destination = (slot.to_i32() + arg).to_u32()
+        if destination > 10 && destination > pairs[pairs.len() - 1] { return candidate }
+        let target = lane(pairs, destination)
+        transfer(mut pairs, mut memory, i, target)
+        return candidate
+    }
+    let target = lane(pairs, arg.to_u32())
+    if action == 3 {
+        if target.first == target.end { return candidate }
+        let j = remembered(pairs, memory, target)
+        return select_row(pairs, mut memory, j)
+    }
+    if target.slot == slot || (target.slot > 10 && target.first == target.end) { return candidate }
+    let j = if i + 1 < source.end { i + 1 }
+        else if i > source.first { i - 1 }
+        else { adjacent(pairs, memory, source, i, 1) }
+    let returning = pairs[2 * j + 1] == target.slot
+    let next = select_row(pairs, mut memory, j)
+    transfer(mut pairs, mut memory, i, target)
+    if returning && target.slot.to_u64() <= memory.len() {
+        memory[target.slot.to_u64() - 1] = next
+    }
+    next
+}

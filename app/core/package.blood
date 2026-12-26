@@ -1,0 +1,5 @@
+Package {
+    name: "plico"
+    caps: []
+    ffi: .Some { value: Ffi { symbols: ["plico_*"] } }
+}

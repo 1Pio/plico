@@ -1,0 +1,270 @@
+import AppKit
+
+let args = CommandLine.arguments
+#if DAILY
+  let action = args.dropFirst().first ?? "--settings"
+#else
+  let action = args.dropFirst().first ?? "--demo"
+#endif
+let root = Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()
+  .deletingLastPathComponent()
+let app = NSApplication.shared
+app.setActivationPolicy(.accessory)
+Engine.enter()
+#if DAILY
+  let control = DailyController()
+  if action == "--check-settings" {
+    control.checkSetup()
+    Engine.leave()
+    exit(0)
+  }
+  if action == "--diagnose" {
+    print(
+      "Accessibility:", AXIsProcessTrusted(), "Ardia CLI:", Ardia.cliAvailable,
+      "Helium registered:", HeliumRegistration.isEnabled, "legacy active:",
+      HeliumRegistration.legacyRunning)
+    print(
+      "Ardia endpoint and signatures:", Ardia.installationStatus(),
+      "Ardia enabled:", control.enabled, "Helium files match:",
+      HeliumRegistration.paths.matchesBundle,
+      "Helium connected:", HeliumRegistration.isConnected)
+    Engine.leave()
+    exit(0)
+  }
+  if action.hasPrefix("chrome-extension://") {
+    guard let host = Helium(root: root, origin: action), host.isDaily else { exit(65) }
+    control.runHost(host)
+  }
+  if action != "--demo" && action != "--check-demo" {
+    app.delegate = control
+    app.run()
+    exit(0)
+  }
+#endif
+let demoTest = action == "--check-demo"
+let demo = action == "--demo" || demoTest
+let benchmark = action == "--measure-ardia"
+let test = action == "--test"
+let checkIcons = action == "--check-icons"
+let panelTest = action == "--check-panel" || checkIcons
+let manual = action == "--panel" || panelTest
+let ardia = action == "--ardia" || benchmark || manual
+let helium = Helium(root: root, origin: action)
+if helium?.isDaily == true { exit(65) }
+guard demo || benchmark || test || ardia || helium != nil else { exit(64) }
+let folder =
+  helium?.profile
+  ?? (ardia
+    ? root.appendingPathComponent(".local/ardia-lab")
+    : root.appendingPathComponent(".local/next-demo/\(UUID().uuidString)"))
+let history =
+  try demo ? Checkpoints() : Checkpoints(directory: folder.appendingPathComponent("Plico"))
+let session = Session(helium == nil ? "Ardia" : "Helium", history)
+var adapter: Ardia?
+var input: Input?
+var monitor: Any?
+var activity: NSObjectProtocol?
+var termination: NSObjectProtocol?
+var ribbon: Overlay?
+var board: Overlay?
+func finish() {
+  history.flush()
+  adapter?.stop()
+  Engine.leave()
+  exit(0)
+}
+
+func ownKeyboard() {
+  monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { event in
+    guard demoTest || (board?.panel.isKeyWindow == true && app.isActive) else { return event }
+    let f = event.modifierFlags
+    if event.type == .flagsChanged {
+      if f.contains(.control) || session.mode == .recent {
+        session.modifiers(cmd: false, ctrl: f.contains(.control))
+      }
+      return event
+    }
+    let code = Int(event.keyCode)
+    if event.type == .keyUp { return session.release(code) ? nil : event }
+    if f.contains(.command) && code == 12
+      || code == 53 && session.mode == .latched && session.draft?.changed != true
+    {
+      finish()
+    }
+    if session.pending != nil { return nil }
+    let direct =
+      !f.contains(.option) && !f.contains(.control)
+      && [4, 37, 38, 40, 18, 19, 20, 21, 23, 22, 26, 28, 25].contains(code)
+    return session.press(
+      Chord(
+        code: code, cmd: direct || f.contains(.command), shift: f.contains(.shift),
+        ctrl: f.contains(.control), alt: f.contains(.option), repeated: event.isARepeat))
+      ? nil : event
+  }
+}
+
+func display(_ s: Scene?, _ compact: Scene?) {
+  if let s {
+    ribbon?.hide()
+    if board == nil { board = Overlay(interactive: demo || manual) }
+    board?.board.select = { session.click($0) }
+    board?.board.step = { direction in
+      session.scroll(direction)
+    }
+    board?.show(s, visible: !benchmark && !demoTest && !panelTest)
+  } else {
+    board?.hide()
+    if let compact, !demo && !benchmark {
+      if ribbon == nil { ribbon = Overlay(ribbon: true) }
+      ribbon?.show(compact)
+    } else {
+      ribbon?.hide()
+    }
+  }
+}
+SiteIcons.shared.changed = { board?.board.needsDisplay = true }
+session.render = display
+if test {
+  try runLab(session, Overlay(), root.appendingPathComponent("build/Lab/preview.png"))
+  finish()
+} else if demo {
+  if !demoTest { app.setActivationPolicy(.regular) }
+  var fixture = sample()
+  fixture.active = "0-4"
+  session.receive(fixture)
+  var updating = false
+  session.send = { r in
+    updating = true
+    fixture.active = r.active
+    fixture.lanes = r.lanes
+    if r.type == "close" && fixture.tabs.count > 1 {
+      for i in fixture.lanes.indices { fixture.lanes[i].tabs.removeAll { $0.id == r.active } }
+      fixture.lanes.removeAll { $0.tabs.isEmpty }
+      fixture.active = fixture.tabs[0].id
+    }
+    fixture.revision += 1
+    fixture.request = r.request
+    session.receive(fixture)
+    _ = session.press(Chord(code: 11))
+    updating = false
+  }
+  session.render = { s, c in
+    if let s {
+      display(s, nil)
+    } else if session.pending == nil && !updating {
+      _ = session.press(Chord(code: 11))
+    }
+  }
+  _ = session.press(Chord(code: 11))
+  ownKeyboard()
+  if demoTest {
+    for (key, text) in [(19, "2"), (38, "j"), (36, "\r"), (40, "k"), (36, "\r"), (36, "\r")] {
+      for kind in [NSEvent.EventType.keyDown, .keyUp] {
+        let event = NSEvent.keyEvent(
+          with: kind, location: .zero, modifierFlags: key == 36 || key == 38 ? [] : [.command],
+          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: board!.panel.windowNumber,
+          context: nil, characters: text, charactersIgnoringModifiers: text, isARepeat: false,
+          keyCode: UInt16(key))!
+        app.sendEvent(event)
+      }
+      precondition(session.mode == .latched)
+      if key == 19 { precondition(session.draft?.candidate == "2-0") }
+      if key == 38 { precondition(session.draft?.candidate == "2-1") }
+    }
+    precondition(fixture.active == "2-0" && board?.panel.canBecomeKey == true)
+    print("Demo keeps focusable navigator after two selections")
+    finish()
+  }
+  DispatchQueue.main.async {
+    app.activate()
+    board?.panel.makeKeyAndOrderFront(nil)
+    board?.panel.makeFirstResponder(board?.board)
+  }
+} else {
+  let pid: Int32
+  if let helium {
+    pid = helium.pid
+    session.send = helium.send
+  } else {
+    let pidText = try String(contentsOf: folder.appendingPathComponent("pid"), encoding: .utf8)
+    guard let id = Int32(pidText.trimmingCharacters(in: .whitespacesAndNewlines)) else { exit(65) }
+    pid = id
+    adapter = try Ardia(
+      profile: folder.appendingPathComponent("profile"), pid: id,
+      qualification: benchmark || panelTest, panelOwned: manual
+    ) { s in
+      DispatchQueue.main.async {
+        session.receive(s)
+        if s.error == nil { SiteIcons.shared.load(s.tabs) }
+      }
+    }
+    SiteIcons.shared.fetch = { tabs in adapter?.iconsFor(tabs) }
+    session.send = adapter!.send
+  }
+  if manual {
+    if !panelTest { app.setActivationPolicy(.regular) }
+    session.render = { s, compact in
+      if let s {
+        display(s, nil)
+      } else if let compact, session.pending == nil {
+        _ = session.press(Chord(code: 11))
+        if compact.status != "" { board?.board.setAccessibilityHelp(compact.status) }
+      }
+    }
+    session.ready = {
+      if panelTest {
+        precondition(session.mode == .latched && board?.panel.canBecomeKey == true)
+        if checkIcons {
+          SiteIcons.shared.changed = {
+            print("Decoded Ardia site icon in panel")
+            finish()
+          }
+          DispatchQueue.main.asyncAfter(deadline: .now() + 8) { exit(1) }
+          return
+        }
+        print("Ardia workspace rendered in focusable panel. No event tap installed.")
+        finish()
+      }
+      ownKeyboard()
+      app.activate()
+      board?.panel.makeKeyAndOrderFront(nil)
+      board?.panel.makeFirstResponder(board?.board)
+    }
+  } else if benchmark {
+    measure(session, finish: finish)
+  } else {
+    input = Input(pid, session)
+    if input?.install() != true {
+      fputs("No Accessibility access. Keyboard control off.\n", stderr)
+    }
+  }
+  if let helium {
+    helium.start(receive: session.receive, disconnected: finish)
+  } else if benchmark || manual {
+    adapter?.start()
+  } else {
+    let workspace = NSWorkspace.shared
+    func updateActivity() {
+      if workspace.frontmostApplication?.processIdentifier == pid {
+        adapter?.start()
+      } else {
+        session.resign()
+        adapter?.suspend()
+      }
+    }
+    activity = workspace.notificationCenter.addObserver(
+      forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+    ) { _ in updateActivity() }
+    termination = workspace.notificationCenter.addObserver(
+      forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main
+    ) { n in
+      if (n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication)?
+        .processIdentifier == pid
+      {
+        finish()
+      }
+    }
+    updateActivity()
+  }
+}
+app.run()

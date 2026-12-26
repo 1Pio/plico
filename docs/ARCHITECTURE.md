@@ -1,49 +1,21 @@
 # Architecture
 
-Plico is two small components around stock Helium. The browser remains responsible for rendering, profile data, extensions and updates.
+Plico is a menu bar app with two browser-specific connections. `app/main.swift` selects the daily controller, Practice or a lab process. `app/Daily.swift` owns browser activation, permission checks, storage choices and teardown. The installer uses a separately signed daily bundle. Test fixtures live in marked directories and never register a test host in a normal profile.
 
-```text
-Helium tabs and groups
-        │ browser APIs
-MV3 background bridge ─── native messaging ─── AppKit companion
-        │                                       │
-profile-local memory                 C++ gesture router + draft model
-                                                │
-                                     native navigator and composer
-```
+## Navigation
 
-## Responsibilities
+`Input.swift` installs a process-specific event tap for the paired browser. It checks frontmost PID, focus, accessibility role, geometry where available and Secure Input. It passes ordinary typing through when the navigator is closed. A browser click, losing focus or a changed draft cancels editing.
 
-| Module                                                   | Owns                                                                                                |
-| -------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `plico/core/navigator_model.*`                           | Candidate selection, fixed slots, draft ordering, MRU and commit representation. No browser APIs.   |
-| `plico/core/gesture_router.*`                            | Modifier lifetime, reveal deadline, held/latched modes, cancellation and emitted intent. No AppKit. |
-| `native/companion.mm`                                    | Native-message lifecycle, validation, browser/window pairing, input tap and request reconciliation. |
-| `native/navigator_view.mm`                               | Navigator drawing, geometry, hit testing and scrolling.                                             |
-| `native/composer.mm`                                     | Search input, grouped results, selection and submission.                                            |
-| `native/presentation.*`                                  | Shared material, colors, panel and result-cell presentation.                                        |
-| `native/protocol.h`, `preferences.h`, `keymap.h`         | Bounded data validation, settings and native key mapping.                                           |
-| `extension/background.mjs`                               | Serialized browser actions, snapshots, connection state and icon delivery.                          |
-| `extension/group-slots.mjs`, `window-memory.mjs`         | Native group adoption, fixed-slot identity and durable restoration.                                 |
-| `extension/model.mjs`, `back.mjs`, `debugger-status.mjs` | Browser-side validation, destination parsing, guarded opener fallback and observation-only status.  |
-| `scripts/install.py`, `update.py`                        | Receipt-verified installation, exchange, recovery and removal.                                      |
+`Session.swift` owns the gesture state and holds a single request in flight. It queues up to 64 simple navigation inputs during an activation and requires a matching acknowledgement and target before continuing. It drops queued work on focus loss. `Draft.swift` maps tab identities to dense integers, holds the proposed ordering separately and materializes native lanes on moves. `Engine.swift` selects the Blood core in `app/core` or the equivalent Swift path at build time. The historical C++ model remains only as a differential test reference.
 
-## Selection and organization
+`Glass.swift` uses AppKit panels with a shared outline for the glass effect, blur, tint and shadow. Candidate movement has no animation queue. The selection stays on the horizontal strip as rows move vertically. The position indicator ignores mouse events. Site icons come from the browser and have a bounded in-memory cache. Missing sites get initials.
 
-The model distinguishes the actual active tab from a pending candidate. Held navigation never activates intermediate tabs. Organization changes remain a draft until commit; Escape drops the draft. Immediate close/mute actions have separate acknowledgments and reconciliation because they cannot be rolled back by canceling a draft.
+## Browser boundary
 
-The extension checks a commit against current browser state before applying it. Browser APIs are not transactional: grouping, moving and activation happen through multiple calls. External edits invalidate stale drafts rather than being silently overwritten. Restoring adopted group slots across restart requires an exact unique signature; ambiguous matches are not guessed.
+Ardia uses the official signed CLI. A listener coalesces notifications, and the controller stops it when Ardia loses foreground focus. A commit checks the live workspace, computes bounded supported operations and validates the response. Normal windows, profiles, group metadata, current tab and protected layouts receive separate checks. The CLI installation and the browser data directory have different locations. `--diagnose` verifies the endpoint and code signatures without listing the user's tabs.
 
-## Causality and trust
+Helium runs the packaged Manifest V3 worker. Native messaging launches another instance of the signed app with the exact extension origin. The native host has no menu, connects only to the signed browser and holds an exclusive lock on the registration. Removing the registration ends the host. A separately launched menu app can quit without ending the browser-owned host. The worker reads normal tabs and groups, coalesces events, checks each plan, applies operations and returns authoritative snapshots.
 
-Native messaging uses bounded length-prefixed JSON. The native entrypoint accepts only the configured extension origin. Both peers enforce version, session epoch, revision, request and target identity. Late responses from an obsolete gesture or connection do not become new intent. Timeout and disconnect cancel pending UI state.
+## Recovery
 
-The app verifies that Helium is foreground and the accessibility window matches the browser snapshot. An unavailable or mismatched window is not permission to intercept keys. The composer owns its editing keys; ordinary page editing shortcuts pass through. Secure Input remains an OS boundary.
-
-## Work while idle
-
-Relevant browser events coalesce snapshots, including while a queued query is in flight. Events arriving during the query request one trailing refresh. Reveal uses a single scheduled deadline rather than a polling loop. Attachment metadata is sampled on reveal, not polled continuously. Favicons are bounded and cached; native icons are capped. Navigator drawing skips offscreen pixels while retaining all navigation and accessibility targets. Shared placeholder/audio symbols are reused only within a draw. Performance qualification should measure the complete native/bridge behavior rather than infer zero overhead from these choices. See [measured changes and review scope](PERFORMANCE.md).
-
-## Contributor tools are separate
-
-The isolated launcher creates a marked profile and origin-restricted host registration. Qualification uses a separate extension copy with explicit test exports. Product packaging must include only `extension/background.mjs` as its worker, never the qualification copy. Native test input verifies the marked browser PID, foreground state and owned companion before sending predefined events.
+`Recovery.swift` keeps the latest layouts and pre-loss snapshots, coalescing bursts of closes. Memory-only mode is the default. Optional encrypted archives use a per-browser Keychain key and bind the browser and profile to the archive. The lab uses a separate plaintext fixture format. Recovery reconciles existing tabs, refuses ambiguous matches, preserves surviving order and limits missing destinations. Browser commands can partially succeed. Always read back the resulting layout.

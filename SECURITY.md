@@ -1,30 +1,22 @@
-# Permissions, privacy and security
+# Permissions and privacy
 
-Plico communicates locally between its Helium extension and a native macOS companion through Chromium native messaging. It has no analytics service, account or Plico cloud endpoint. Opening URLs and web searches naturally uses Helium's network behavior.
+Plico is local software. No account, analytics service or remote Plico server is required. Browser searches and reopening URLs contact sites through the browser.
 
-## Why these permissions exist
+## Access
 
-| Permission             | Purpose                                                                                             |
-| ---------------------- | --------------------------------------------------------------------------------------------------- |
-| Accessibility (macOS)  | Read the focused browser window and intercept the paired navigation gesture; display native panels. |
-| `tabs`, `tabGroups`    | List titles/URLs/state, switch and organize tabs, preserve native group information.                |
-| `nativeMessaging`      | Connect only to the registered Plico native host.                                                   |
-| `storage`              | Profile-local settings, MRU and stack restoration metadata.                                         |
-| `history`, `bookmarks` | Search local destinations in the composer.                                                          |
-| `search`               | Use Helium's configured search engine.                                                              |
-| `favicon`              | Obtain browser-provided icons for displayed tabs.                                                   |
-| `debugger`             | Call `getTargets` to observe attachment metadata when the navigator opens.                          |
+- macOS Accessibility is a powerful grant. Plico uses a process-specific event tap and checks foreground focus, window identity and Secure Input. The navigator reads shortcuts. The Helium search field receives text while open and reads the clipboard on Command-V. Command-Shift-C in Helium writes the current full address to the clipboard. Plico does not log keystrokes or clipboard contents.
+- Ardia's official Command Line plugin supplies workspace state, change notifications and favicons. Plico verifies the signed browser and CLI, checks the running browser's lock and local socket, and sends supported operations through the CLI. Requests with page data use standard input. Plico does not grant itself browser or agent permissions.
+- The Helium extension uses `tabs`, `tabGroups`, `nativeMessaging`, `storage`, `search` and `favicon`. It has no debugger, history, bookmarks, site permissions or content scripts. Incognito use is disabled. Plico accepts the extension's exact origin through the registered host and checks its signed browser parent, registration, bridge files and protocol. It rejects a second concurrent profile.
+- Plico needs no microphone, screen recording, administrator privileges or Full Disk Access. Practice uses sample tabs with no browser access.
 
-Chromium displays a powerful debugger warning. Plico's product code never calls debugger attach, detach or sendCommand, never identifies an external agent, and offers no agent stop controls. This is a code-level restriction, not a narrower browser permission. There are no all-sites host permissions or page content scripts.
+## Data lifetime
 
-Tab URLs and titles cross the local native channel to render the navigator. Settings and restoration metadata stay in the extension's local storage. Debug logging and isolated qualification data are contributor-only and must not be published with a release.
+Normal-window tab IDs, titles, full URLs, group membership, order, icons and names can be processed locally. The active profile and window determine the allowed target. Plico stores preferences, group slot mappings and extension metadata locally. Ardia slot files use hashed scope names. Helium stores a profile ID and an ordered group fingerprint where unambiguous. Browser caches and passwords are outside the integration.
 
-## Boundaries
+Recovery is in memory by default. Optional per-browser Keychain keys protect local AES-GCM archives bound to browser and profile. They include titles and full web addresses, which can contain sensitive query parameters. Unsupported destinations have title and address stripped from saved snapshots. If the key or archive is unavailable, settings indicate memory-only operation. Stopping saves keeps existing files. Forget removes the key and trashes the browser's encrypted snapshots. This does not remove independent backups.
 
-The native host checks the extension origin. Messages are length-bounded and validated for protocol version, epoch, revision, request ID and window/tab identity. Commands are an allowlist, never arbitrary shell or page-provided instructions. Foreground window pairing is checked before intercepting input. Stale organization drafts are canceled when browser state changes.
-
-Accessibility is a powerful OS grant. Only enable the app you built or obtained from a release you trust. The current source-build release is not notarized and does not include any private signing key. Plico does not modify TCC, disable Secure Input or patch Helium.
+Plico validates revisions, IDs and tab membership before submitting an operation and checks results. Browser changes can interrupt a multi-step operation. Inspect the refreshed layout before retrying. Private browsing, ambiguous windows and unsupported arrangements must never be used for qualification.
 
 ## Reporting
 
-For a suspected vulnerability, use GitHub's private vulnerability reporting if enabled for this repository. Otherwise contact the maintainer through their public GitHub profile to arrange a private channel. Do not put credentials, private browsing data or a working sensitive exploit into a public issue. Include the Plico/Helium version, minimal reproduction and the violated boundary.
+Use GitHub private vulnerability reporting if enabled or arrange a private report with the maintainer. Include the version, minimal reproduction and the violated boundary. Keep sensitive information, browser logs and real tab data out of public issues.
