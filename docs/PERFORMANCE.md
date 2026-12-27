@@ -1,6 +1,8 @@
 # Response and footprint
 
-Local measurements on one Apple silicon Mac. The 15-tab sample used 120 synthetic navigation inputs. The median time through layout was 0.20 ms and p95 was 2.47 ms. With a 2x offscreen draw the median was 3.20 ms and p95 was 6.33 ms. In a later run the median under load was 0.39 ms through layout and 4.28 ms including the offscreen draw, with p95 of 3.14 ms and 8.77 ms respectively. No screen capture or keyboard permission was used.
+On one Apple silicon Mac, three runs of 120 synthetic inputs in a 15-tab sample took 0.089 to 0.106 ms median through selection and panel layout (p95 1.09 to 5.04 ms). Including a 2x offscreen draw of the foreground, medians were 0.71 to 1.00 ms (p95 2.90 to 7.42 ms). This measures the app's work and excludes window compositing, Liquid Glass rendering and the display.
+
+Holding Command alone reveals the strip after 150 ms. A shortcut bypasses that delay. The strip opens with a 105 ms scale transition. Selection and row movement use 85 to 95 ms transitions. A new step within 50 ms cancels motion. Reduce Motion skips it. Releasing Command dismisses the strip immediately.
 
 A separate hidden Ardia run switched between two local pages. Each of 12 bursts previewed 13 navigation steps and committed once. The median was 80.81 ms to the page visibility event, 83.91 ms to its second animation frame and 125.00 ms to the acknowledgement. The final 12-burst run recorded 118.56 ms, 131.23 ms and 159.91 ms respectively. The harness checks compositor bitmaps outside the measurement. A direct CLI baseline in an earlier run reached a second frame in 36.13 ms. Plico also checks the current workspace and validates the result.
 

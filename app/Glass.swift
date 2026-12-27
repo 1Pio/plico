@@ -28,8 +28,8 @@ struct Scene {
   var location: String {
     for lane in columns {
       if let row = lane.tabs.firstIndex(where: { $0.id == candidate }) {
-        if lane.slot == 0 { return "Tab  \(row+1) of \(lane.tabs.count)" }
-        let prefix = "\(lane.slot)   "
+        if lane.slot == 0 { return "Loose, tab \(row+1) of \(lane.tabs.count)" }
+        let prefix = lane.name.isEmpty ? "" : "\(lane.slot)   "
         return "\(prefix)\(lane.label)    /    \(row+1) of \(lane.tabs.count)"
       }
     }
@@ -43,9 +43,17 @@ struct Strip {
     let index: Int
     var rect: NSRect
     var tab: Tab { lane.tabs[index] }
+    var previews: [Tab] {
+      var icons = Array(lane.tabs.prefix(4))
+      if index >= 4 { icons[3] = tab }
+      return icons
+    }
+    var numberWidth: CGFloat { 29 + CGFloat(String(lane.slot).count - 1) * 8 }
+    func mark(_ i: Int) -> CGFloat { rect.minX + numberWidth + 13 + CGFloat(i) * 26 }
   }
   var bar = NSRect.zero
   var list = NSRect.zero
+  var footer = NSRect.zero
   var cells = [Cell]()
   var rows = [Cell]()
   var focus = NSRect.zero
@@ -54,58 +62,69 @@ struct Strip {
   var after = false
   var size = NSSize.zero
   var axis: CGFloat { bar.midY }
-  static let pitch: CGFloat = 46
-  init(_ scene: Scene, within area: NSSize, ribbon: Bool = false) {
-    if ribbon {
-      size = NSSize(width: 260, height: 30)
-      bar = NSRect(origin: .zero, size: size)
-      return
-    }
-    let lanes = scene.columns
-    let cap = max(280, area.width - 50)
+  static let pitch: CGFloat = 50
+  static let edge: CGFloat = 12
+  static let inset: CGFloat = 8
+  static let height = pitch + inset * 2
+  static let expansion: CGFloat = 216
+
+  init(_ scene: Scene, within area: NSSize) {
+    let cap = max(240, area.width - 48)
     let row = Self.pitch
-    let side = max(1, min(6, Int((area.height / 2 - 105) / row)))
-    let search = scene.query != nil
-    if search {
+    let pad = Self.inset
+    let margin = Self.edge
+    let side = max(0, min(6, Int((area.height / 2 - 90) / row)))
+    if scene.query != nil {
       let hits = scene.lanes.flatMap { lane in
         lane.tabs.indices.map { Cell(lane: lane, index: $0, rect: .zero) }
       }
       let idx = hits.firstIndex { $0.tab.id == scene.candidate } ?? 0
       let n = min(hits.count, side + 1)
       let first = min(max(0, idx - n / 2), hits.count - n)
-      size = NSSize(width: min(cap, 440), height: 54 + CGFloat(n) * row)
+      size = NSSize(width: min(cap, 470), height: 60 + CGFloat(n) * row)
       bar = NSRect(x: 0, y: 0, width: size.width, height: 54)
       list = NSRect(origin: .zero, size: size)
       for (i, var hit) in hits.dropFirst(first).prefix(n).enumerated() {
-        hit.rect = NSRect(x: 6, y: 47 + CGFloat(i) * row, width: size.width - 12, height: row)
+        hit.rect = NSRect(
+          x: pad, y: 52 + CGFloat(i) * row, width: size.width - 2 * pad, height: row)
+        if hit.tab.id == scene.candidate { focus = hit.rect }
         rows.append(hit)
       }
       return
     }
-    var x: CGFloat = 10
+    let lanes = scene.columns
+    var x = margin
     var chosen = 0
     for lane in lanes {
       let loose = lane.slot == 0
       let picked = lane.tabs.firstIndex { $0.id == scene.candidate }
+      let representative =
+        loose
+        ? 0
+        : picked ?? lane.tabs.firstIndex {
+          $0.id == scene.moved || $0.id == scene.active
+        } ?? 0
+      if !loose && !cells.isEmpty { x += cells.last?.lane.slot == 0 ? 22 : 9 }
       for i in 0..<(loose ? lane.tabs.count : 1) {
-        let index = loose ? i : (picked ?? 0)
+        let index = loose ? i : representative
         let open = picked == index
-        let mini = CGFloat(
-          32 + min(4, lane.tabs.count) * 24 + (lane.tabs.count > 4 ? 25 : 0)
-            + (lane.slot > 9 ? 12 : 0))
-        let width: CGFloat = open ? min(cap - 30, loose ? 230 : mini + 188) : (loose ? 42 : mini)
+        let extra = max(0, lane.tabs.count - 4)
+        let tail: CGFloat = extra > 0 ? 14 + CGFloat(String(extra).count) * 7 : 0
+        let item = Cell(lane: lane, index: index, rect: .zero)
+        let rest: CGFloat =
+          loose ? 44 : item.numberWidth + 10 + CGFloat(min(4, lane.tabs.count)) * 26 + tail
+        let width = open ? min(cap - 2 * margin, rest + Self.expansion) : rest
         if open {
           chosen = cells.count
           selected = index
         }
         cells.append(
           Cell(lane: lane, index: index, rect: NSRect(x: x, y: 0, width: width, height: row)))
-        x += width + (loose ? 0 : 5)
+        x += width
       }
-      if loose && lanes.count > 1 { x += 6 }
     }
     guard !cells.isEmpty else {
-      size = NSSize(width: 210, height: 56)
+      size = NSSize(width: 210, height: Self.height)
       bar = NSRect(origin: .zero, size: size)
       return
     }
@@ -114,17 +133,16 @@ struct Strip {
     let group = lane.slot != 0
     let first = group ? max(0, selected - side) : selected
     let last = group ? min(count - 1, selected + side) : selected
-    let top = group ? 30 + CGFloat(selected - first) * row : 6
-    let bottom = group ? 6 + CGFloat(last - selected) * row : 6
-    let total = x + (lanes.last?.slot == 0 ? 10 : 5)
-    let width = min(cap, max(scene.recovery ? 390 : 0, total))
-    let info: CGFloat = scene.recovery ? 34 : 0
-    size = NSSize(width: width, height: top + row + bottom + info)
+    let top = group ? 37 + CGFloat(selected - first) * row : pad
+    let bottom = pad + CGFloat(last - selected) * row
+    let total = x + margin
+    let width = min(cap, max(scene.recovery ? 356 : 0, total))
+    size = NSSize(width: width, height: top + row + bottom)
     let shift =
       total <= width
       ? round((width - total) / 2)
       : min(0, max(width - total, round(width / 2 - cells[chosen].rect.midX)))
-    bar = NSRect(x: 0, y: top - 6, width: width, height: row + 12)
+    bar = NSRect(x: 0, y: top - pad, width: width, height: Self.height)
     for i in cells.indices {
       cells[i].rect = cells[i].rect.offsetBy(dx: shift, dy: top)
     }
@@ -132,12 +150,31 @@ struct Strip {
     before = shift < 0
     after = shift + total > width
     if group {
-      list = NSRect(x: focus.minX - 5, y: 0, width: focus.width + 10, height: top + row + bottom)
+      list = NSRect(x: focus.minX - pad, y: 0, width: focus.width + 2 * pad, height: size.height)
       for i in first...last {
         rows.append(
           Cell(lane: lane, index: i, rect: focus.offsetBy(dx: 0, dy: CGFloat(i - selected) * row)))
       }
     }
+    if scene.recovery {
+      let w = min(width, 336)
+      footer = NSRect(x: round((width - w) / 2), y: size.height + 17, width: w, height: 38)
+      size.height = footer.maxY
+    }
+    cells.removeAll { $0.rect.minX < margin - 0.5 || $0.rect.maxX > width - margin + 0.5 }
+  }
+
+  func hit(_ point: NSPoint) -> String? {
+    for row in rows where row.rect.contains(point) { return row.tab.id }
+    for cell in cells where cell.rect.contains(point) {
+      if cell.lane.slot > 0 {
+        for (i, tab) in cell.previews.enumerated() where abs(point.x - cell.mark(i)) < 13 {
+          return tab.id
+        }
+      }
+      return cell.tab.id
+    }
+    return nil
   }
 }
 
@@ -165,200 +202,419 @@ final class SiteIcons {
       (1...128).contains(w), (1...128).contains(h),
       let cg = CGImageSourceCreateImageAtIndex(source, 0, nil)
     else { return }
-    images.setObject(
-      NSImage(cgImage: cg, size: NSSize(width: w, height: h)), forKey: host as NSString)
+    store(NSImage(cgImage: cg, size: NSSize(width: w, height: h)), for: host)
+  }
+  func store(_ image: NSImage, for host: String) {
+    images.setObject(image, forKey: host as NSString)
     changed?()
   }
   func image(_ host: String) -> NSImage? { images.object(forKey: host as NSString) }
+}
+
+private enum Surface { case rail, column, recovery }
+
+private final class Ink: NSView {
+  override var isFlipped: Bool { true }
+  weak var board: Board?
+  var surface = Surface.rail
+  var origin = NSPoint.zero
+  override func draw(_ dirtyRect: NSRect) {
+    NSGraphicsContext.saveGraphicsState()
+    defer { NSGraphicsContext.restoreGraphicsState() }
+    let t = NSAffineTransform()
+    t.translateX(by: -origin.x, yBy: -origin.y)
+    t.concat()
+    board?.paint(surface)
+  }
+}
+
+private final class Plane: NSView {
+  override var isFlipped: Bool { true }
+}
+
+private final class Selection: NSView {
+  let wash = CAGradientLayer()
+  override func makeBackingLayer() -> CALayer { wash }
+}
+
+private final class Sheet: NSGlassEffectView {
+  let ink = Ink()
+  let selection = Selection()
+  private let base = Plane()
+
+  init(_ surface: Surface, radius: CGFloat) {
+    super.init(frame: .zero)
+    style = .clear
+
+    cornerRadius = radius
+    base.wantsLayer = true
+    selection.wantsLayer = true
+    selection.layer?.cornerCurve = .continuous
+    base.addSubview(selection)
+    ink.surface = surface
+    ink.wantsLayer = true
+    ink.autoresizingMask = [.width, .height]
+    base.addSubview(ink)
+    contentView = base
+    isHidden = true
+  }
+  required init?(coder: NSCoder) { fatalError() }
+  override func layout() {
+    super.layout()
+    ink.frame = base.bounds
+  }
+  func reset() {
+    ink.layer?.removeAnimation(forKey: "arrive")
+    ink.layer?.removeAnimation(forKey: "step")
+    selection.layer?.removeAnimation(forKey: "slide")
+  }
+  func place(
+    _ rect: NSRect, focus: NSRect, offset: CGPoint, animate: Bool, enter: Bool, contrast: Bool,
+    solid: Bool
+  ) {
+    if rect.isEmpty {
+      if !isHidden {
+        reset()
+        isHidden = true
+      }
+      return
+    }
+    let appeared = isHidden
+    let wasHidden = selection.isHidden
+    let alpha: CGFloat = solid ? 1 : contrast ? 0.83 : 0.66
+    let tint = NSColor(srgbRed: 0.1, green: 0.11, blue: 0.13, alpha: alpha)
+    if tintColor != tint { tintColor = tint }
+    if frame != rect { frame = rect }
+    isHidden = false
+    ink.origin = rect.origin
+    ink.needsDisplay = true
+    selection.isHidden = focus.isEmpty
+    if !focus.isEmpty {
+      let desired = focus.offsetBy(dx: -rect.minX, dy: -rect.minY).insetBy(dx: 0, dy: 1)
+      let delta = selection.frame.midX - desired.midX
+      selection.frame = desired
+      selection.layer?.cornerRadius = ink.surface == .rail ? 22 : 16
+      selection.wash.colors = [
+        NSColor.white.withAlphaComponent(contrast ? 0.32 : 0.19).cgColor,
+        NSColor.white.withAlphaComponent(contrast ? 0.23 : 0.115).cgColor,
+      ]
+      selection.wash.startPoint = CGPoint(x: 0.25, y: 0)
+      selection.wash.endPoint = CGPoint(x: 0.75, y: 1)
+      if animate && !wasHidden && !appeared && !enter && abs(delta) > 1 && abs(delta) < 90 {
+        let a = CABasicAnimation(keyPath: "transform.translation.x")
+        a.fromValue = max(-18, min(18, delta))
+        a.toValue = 0
+        a.duration = 0.085
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.16, 0.82, 0.22, 1)
+        selection.layer?.add(a, forKey: "slide")
+      } else if !animate || appeared || wasHidden || abs(delta) >= 90 {
+        selection.layer?.removeAnimation(forKey: "slide")
+      }
+    }
+    guard animate else {
+      reset()
+      return
+    }
+    if appeared || enter {
+      let a = CABasicAnimation(keyPath: "opacity")
+      a.fromValue = 0.72
+      a.toValue = 1
+      a.duration = 0.085
+      a.timingFunction = CAMediaTimingFunction(name: .easeOut)
+      ink.layer?.add(a, forKey: "arrive")
+    }
+    if offset != .zero {
+      let a = CABasicAnimation(
+        keyPath: offset.y != 0 ? "transform.translation.y" : "transform.translation.x")
+      a.fromValue = offset.y != 0 ? offset.y : offset.x
+      a.toValue = 0
+      a.duration = 0.095
+      a.timingFunction = CAMediaTimingFunction(controlPoints: 0.14, 0.84, 0.28, 1)
+      ink.layer?.add(a, forKey: "step")
+    }
+  }
 }
 
 final class Board: NSView {
   override var acceptsFirstResponder: Bool { true }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override var isFlipped: Bool { true }
+  private let rail = Sheet(.rail, radius: 32)
+  private let column = Sheet(.column, radius: 24)
+  private let recovery = Sheet(.recovery, radius: 19)
   var scene: Scene!
   var strip: Strip!
   var select: ((String) -> Void)?
   var step: ((Int) -> Void)?
-  var ribbon = false
-  private var hits = [(NSRect, String)]()
-  func stop() {
-    scene = nil
-    hits.removeAll()
+  private var contrast = false
+  private var previousStep: CFTimeInterval = 0
+  override init(frame: NSRect) {
+    super.init(frame: frame)
+    wantsLayer = true
+    focusRingType = .none
+    for sheet in [rail, column, recovery] {
+      sheet.ink.board = self
+      addSubview(sheet)
+    }
+    setAccessibilityElement(true)
+    setAccessibilityRole(.group)
   }
-  func rounded(_ rect: NSRect, _ r: CGFloat, _ c: NSColor) {
+  required init?(coder: NSCoder) { fatalError() }
+  func stop() {
+    layer?.removeAnimation(forKey: "reveal")
+    scene = nil
+    strip = nil
+    previousStep = 0
+    for sheet in [rail, column, recovery] { sheet.reset() }
+    setAccessibilityLabel(nil)
+  }
+  func refreshIcons() {
+    guard scene != nil else { return }
+    rail.ink.needsDisplay = true
+    column.ink.needsDisplay = true
+  }
+  func update(_ s: Scene, _ g: Strip, motion: Bool, time: CFTimeInterval = CACurrentMediaTime()) {
+    let old = strip
+    let entering = scene == nil
+    let change =
+      scene?.candidate != s.candidate || scene?.moved != s.moved || strip?.focus != g.focus
+    let quick = change && time - previousStep < 0.05
+    if change { previousStep = time }
+    let animate = motion && !quick
+    if let layer = layer {
+      if entering && animate {
+        let a = CABasicAnimation(keyPath: "transform.scale")
+        a.fromValue = 0.982
+        a.toValue = 1
+        a.duration = 0.105
+        a.timingFunction = CAMediaTimingFunction(controlPoints: 0.18, 0.88, 0.25, 1)
+        layer.add(a, forKey: "reveal")
+      } else if !animate {
+        layer.removeAnimation(forKey: "reveal")
+      }
+    }
+    var offset = CGPoint.zero
+    if change, let old, !g.rows.isEmpty, s.query == nil {
+      if old.rows.first?.lane.id == g.rows.first?.lane.id {
+        let d = g.selected - old.selected
+        if abs(d) == 1 { offset.y = CGFloat(d) * 9 }
+      } else {
+        let d = g.focus.midX - old.focus.midX
+        if abs(d) > 1 { offset.x = d > 0 ? 7 : -7 }
+      }
+    }
+    scene = s
+    strip = g
+    contrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
+    let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+    let title = s.lanes.lazy.flatMap(\.tabs).first { $0.id == s.candidate }?.title ?? ""
+    setAccessibilityLabel(
+      [s.browser, s.location, title, s.status].filter { !$0.isEmpty }.joined(separator: ", "))
+    rail.place(
+      s.query == nil && (g.list.isEmpty || g.cells.count > 1 || g.before || g.after)
+        ? g.bar : .zero, focus: g.list.isEmpty ? g.focus : .zero, offset: .zero,
+      animate: animate, enter: entering, contrast: contrast, solid: solid)
+    column.place(
+      g.list, focus: g.focus, offset: offset, animate: animate, enter: entering, contrast: contrast,
+      solid: solid)
+    recovery.place(
+      g.footer, focus: .zero, offset: .zero, animate: animate, enter: entering, contrast: contrast,
+      solid: solid)
+  }
+  private func rounded(_ rect: NSRect, _ r: CGFloat, _ c: NSColor) {
     c.setFill()
     NSBezierPath(roundedRect: rect, xRadius: r, yRadius: r).fill()
   }
-  func text(
-    _ str: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ size: CGFloat,
+  private func text(
+    _ value: String, _ x: CGFloat, _ mid: CGFloat, _ width: CGFloat, _ size: CGFloat,
     _ weight: NSFont.Weight = .regular, _ alpha: CGFloat = 1, _ color: NSColor = .white,
-    align: NSTextAlignment = .left
+    align: NSTextAlignment = .left, numeric: Bool = false
   ) {
+    guard width > 0, !value.isEmpty else { return }
     let style = NSMutableParagraphStyle()
     style.lineBreakMode = .byTruncatingTail
     style.alignment = align
-    let attrs: [NSAttributedString.Key: Any] = [
-      .font: NSFont.systemFont(ofSize: size, weight: weight),
-      .foregroundColor: color.withAlphaComponent(alpha), .paragraphStyle: style,
+    let font =
+      numeric
+      ? NSFont.monospacedDigitSystemFont(ofSize: size, weight: weight)
+      : NSFont.systemFont(ofSize: size, weight: weight)
+    let attributes: [NSAttributedString.Key: Any] = [
+      .font: font, .foregroundColor: color.withAlphaComponent(contrast ? 1 : alpha),
+      .paragraphStyle: style,
     ]
-    (str as NSString).draw(
-      in: NSRect(x: x, y: y, width: max(0, w), height: size + 6), withAttributes: attrs)
+    let height = ceil(font.ascender - font.descender + font.leading)
+    (value as NSString).draw(
+      in: NSRect(x: x, y: round(mid - height / 2), width: width, height: height + 3),
+      withAttributes: attributes)
   }
-  func icon(_ system: String, _ x: CGFloat, _ y: CGFloat, _ color: NSColor, side: CGFloat = 15) {
+  private func icon(
+    _ name: String, _ x: CGFloat, _ y: CGFloat, _ side: CGFloat, _ color: NSColor = .white
+  ) {
     guard
-      let image = NSImage(systemSymbolName: system, accessibilityDescription: nil)?
+      let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
         .withSymbolConfiguration(.init(paletteColors: [color]))
     else { return }
+    let ratio = min(side / image.size.width, side / image.size.height)
+    let w = image.size.width * ratio
+    let h = image.size.height * ratio
     image.draw(
-      in: NSRect(x: x, y: y, width: side, height: side), from: .zero, operation: .sourceOver,
-      fraction: 1, respectFlipped: true, hints: nil)
+      in: NSRect(x: round(x - w / 2), y: round(y - h / 2), width: w, height: h), from: .zero,
+      operation: .sourceOver, fraction: 1, respectFlipped: true, hints: nil)
   }
-  func update(_ s: Scene, _ layout: Strip) {
-    scene = s
-    strip = layout
-    setAccessibilityElement(true)
-    setAccessibilityRole(.group)
-    setAccessibilityLabel(
-      s.browser + "   " + s.location + "   "
-        + (s.lanes.lazy.flatMap(\.tabs).first { $0.id == s.candidate }?.title ?? ""))
-    needsDisplay = true
-  }
-  func site(_ tab: Tab, _ x: CGFloat, _ y: CGFloat, _ side: CGFloat) {
+  private func site(_ tab: Tab, _ x: CGFloat, _ y: CGFloat, _ side: CGFloat) {
     let host = tab.host
     let r = NSRect(x: round(x - side / 2), y: round(y - side / 2), width: side, height: side)
     if let image = SiteIcons.shared.image(host) {
+      let scale = side / max(1, max(image.size.width, image.size.height))
+      let fit = r.insetBy(
+        dx: (side - image.size.width * scale) / 2, dy: (side - image.size.height * scale) / 2)
       image.draw(
-        in: r, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
+        in: fit, from: .zero, operation: .sourceOver, fraction: 1, respectFlipped: true,
         hints: [.interpolation: NSImageInterpolation.high.rawValue])
     } else if host == "Local page" {
-      icon("globe", r.minX, r.minY, .white.withAlphaComponent(0.86), side: side)
+      icon("globe", x, y, side, .white.withAlphaComponent(0.8))
     } else {
       let hash = host.utf8.reduce(7) { ($0 &* 31 &+ Int($1)) % 360 }
       let tint = NSColor(
-        calibratedHue: CGFloat(hash) / 360, saturation: 0.42, brightness: 0.96, alpha: 1)
-      rounded(r, side * 0.25, tint)
+        calibratedHue: CGFloat(hash) / 360, saturation: 0.34, brightness: 0.97, alpha: 1)
+      rounded(r, side * 0.28, tint)
       text(
-        String(host.prefix(1)).uppercased(), r.minX, r.midY - side * 0.38, side, side * 0.61, .bold,
-        0.86, .black, align: .center)
+        String(host.prefix(1)).uppercased(), r.minX, r.midY, side, side * 0.59, .bold, 0.86, .black,
+        align: .center)
     }
     if scene.moved == tab.id {
-      let ring = NSBezierPath(roundedRect: r.insetBy(dx: -2.5, dy: -2.5), xRadius: 6, yRadius: 6)
-      NSColor(srgbRed: 0.48, green: 0.78, blue: 1, alpha: 0.98).setStroke()
-      ring.lineWidth = 1.2
-      ring.stroke()
-    }
-    if tab.id == scene.active {
+      rounded(NSRect(x: x - 5, y: r.maxY + 3, width: 10, height: 3), 1.5, .white)
+    } else if scene.active == tab.id {
       rounded(
-        NSRect(x: x - 1.75, y: r.maxY + 3, width: 3.5, height: 3.5), 2,
-        .white.withAlphaComponent(0.84))
+        NSRect(x: x - 2, y: r.maxY + 3, width: 4, height: 4), 2, .white.withAlphaComponent(0.88))
     }
   }
-  func detail(_ cell: Strip.Cell) {
+  private func detail(_ cell: Strip.Cell) {
     let r = cell.rect
     let tab = cell.tab
-    let chosen = tab.id == scene.candidate
-    if chosen {
-      let pill = r.insetBy(dx: 1, dy: 1)
-      rounded(pill, 15, NSColor.white.withAlphaComponent(0.12))
-      let stroke = NSBezierPath(roundedRect: pill, xRadius: 15, yRadius: 15)
-      NSColor(srgbRed: 0.43, green: 0.71, blue: 1, alpha: 0.94).setStroke()
-      stroke.lineWidth = 1.4
-      stroke.stroke()
-    }
-    site(tab, r.minX + 22, r.midY, 21)
+    let chosen = scene.candidate == tab.id
+    let loose = cell.lane.slot == 0
+    let x = r.minX + 50
     let label = tab.title.isEmpty ? tab.host : tab.title
-    let suffix = scene.query == nil || cell.lane.slot == 0 ? "" : cell.lane.label
-    let w = suffix.isEmpty ? 0 : 94
-    text(label, r.minX + 41, r.midY - 16, r.width - 55, 13, .semibold, chosen ? 1 : 0.93)
-    text(tab.host, r.minX + 41, r.midY + 1, r.width - 55 - CGFloat(w), 11.5, .regular, 0.65)
+    let suffix = scene.query != nil ? cell.lane.label : loose ? "Loose" : ""
+    let end: CGFloat = tab.pinned ? 31 : 16
+    let w = r.maxX - x - end
+    let trailing = suffix.isEmpty ? 0 : min(w * 0.43, loose ? 40 : 115)
+    site(tab, r.minX + 26, r.midY, chosen ? 23 : 20)
+    text(
+      label, x, r.midY - 8, w - trailing, chosen ? 14 : 13.5, chosen ? .semibold : .medium,
+      chosen ? 1 : 0.91)
+    text(tab.host, x, r.midY + 9, w - trailing, 11.5, .regular, chosen ? 0.85 : 0.73)
     if !suffix.isEmpty {
-      text(
-        suffix, r.maxX - 13 - CGFloat(w), r.midY + 1, CGFloat(w), 11, .medium, 0.62, align: .right)
+      text(suffix, x + w - trailing, r.midY, trailing, 11.5, .medium, 0.72, align: .right)
     }
-    if tab.pinned { icon("pin.fill", r.minX + 5, r.minY + 3, .white, side: 9) }
+    if tab.pinned { icon("pin.fill", r.maxX - 16, r.midY, 11, .white.withAlphaComponent(0.7)) }
   }
-  override func draw(_ dirtyRect: NSRect) {
-    guard let s = scene, let g = strip else { return }
-    hits.removeAll(keepingCapacity: true)
-    if ribbon {
-      let lane = s.lanes.first { $0.tabs.contains(where: { $0.id == s.candidate }) }
-      rounded(NSRect(x: 13, y: 12, width: 6, height: 6), 3, hue(lane?.color ?? ""))
-      text(s.status.isEmpty ? s.location : s.status, 27, 7, bounds.width - 37, 12, .medium, 0.94)
-      return
+  #if !DAILY
+    func validatePresentation(_ g: Strip) {
+      let sheet = g.list.isEmpty ? rail : column
+      precondition(!sheet.isHidden && sheet.contentView?.bounds.size == sheet.ink.bounds.size)
+      precondition(sheet.ink.bounds.size == sheet.frame.size)
+      if !g.focus.isEmpty {
+        let actual = convert(sheet.selection.bounds, from: sheet.selection)
+        precondition(abs(actual.midY - g.focus.midY) < 0.5 && abs(actual.midX - g.focus.midX) < 0.5)
+        let p = NSPoint(x: g.focus.midX, y: g.focus.midY)
+        if let root = window?.contentView {
+          precondition(root.hitTest(convert(p, to: root.superview)) === self)
+        }
+      }
     }
-    if let query = s.query {
-      icon("magnifyingglass", 17, 16, .white, side: 16)
+    var motionActive: Bool {
+      layer?.animation(forKey: "reveal") != nil
+        || [rail, column, recovery].contains {
+          $0.ink.layer?.animation(forKey: "step") != nil
+            || $0.ink.layer?.animation(forKey: "arrive") != nil
+            || $0.selection.layer?.animation(forKey: "slide") != nil
+        }
+    }
+    func drawForeground() {
+      if scene.query == nil { paint(.rail) }
+      if !strip.list.isEmpty { paint(.column) }
+      if scene.recovery { paint(.recovery) }
+    }
+  #endif
+  fileprivate func paint(_ surface: Surface) {
+    guard let s = scene, let g = strip else { return }
+    switch surface {
+    case .recovery:
       text(
-        query.isEmpty ? "Search tabs or the web" : query, 44, 13, bounds.width - 63, 16, .medium,
-        query.isEmpty ? 0.65 : 1)
-    } else if g.cells.isEmpty {
-      text(
-        s.status.isEmpty ? "No open tabs" : s.status, 15, 20, bounds.width - 30, 13, .medium, 0.9,
-        align: .center)
-    } else {
-      let clip = g.bar.insetBy(dx: 8, dy: 0)
-      var divider = false
+        s.status, g.footer.minX + 10, g.footer.midY, g.footer.width - 20, 12.5, .medium, 0.95,
+        align: .center, numeric: true)
+    case .column:
+      if let query = s.query {
+        icon("magnifyingglass", 26, 27, 17)
+        text(
+          query.isEmpty ? "Search tabs or the web" : query, 46, 27, g.size.width - 70, 16, .medium,
+          query.isEmpty ? 0.68 : 1)
+        if !g.rows.isEmpty {
+          rounded(
+            NSRect(x: 18, y: 49, width: g.list.width - 36, height: 0.5), 0,
+            .white.withAlphaComponent(0.18))
+        }
+      } else if let lane = g.rows.first?.lane {
+        let x = g.list.minX + 21
+        let w = CGFloat(String(lane.slot).count) * 8 + 11
+        text(String(lane.slot), x, 21, w, 13, .bold, 1, hue(lane.color), numeric: true)
+        text(
+          lane.name.isEmpty ? "Stack" : lane.name, x + w, 21, g.list.width - 124 - w, 12.5,
+          .semibold,
+          0.87)
+        text(
+          "\(g.selected+1) / \(lane.tabs.count)", g.list.maxX - 104, 21, 83, 12, .medium, 0.72,
+          align: .right, numeric: true)
+      }
+      for cell in g.rows { detail(cell) }
+    case .rail:
+      if g.cells.isEmpty {
+        text(
+          s.status.isEmpty ? "No open tabs" : s.status, 15, g.axis, g.bar.width - 30, 13, .medium,
+          0.9, align: .center)
+      }
+      var lastLoose = false
       for cell in g.cells {
         let r = cell.rect
-        guard r.minX >= clip.minX - 1 && r.maxX <= clip.maxX + 1 else { continue }
         let lane = cell.lane
-        if lane.slot > 0 && !divider {
-          divider = true
-          if g.cells.first?.lane.slot == 0 && r.minX > 20 && cell.tab.id != s.candidate {
-            rounded(
-              NSRect(x: r.minX - 6, y: r.midY - 11, width: 1, height: 22), 0.5,
-              .white.withAlphaComponent(0.15))
-          }
+        if lastLoose && lane.slot > 0 {
+          rounded(
+            NSRect(x: r.minX - 11, y: g.axis - 12, width: 1, height: 24), 0.5,
+            .white.withAlphaComponent(0.22))
         }
+        lastLoose = lane.slot == 0
         if cell.tab.id == s.candidate {
-          if lane.slot == 0 {
-            detail(cell)
-            hits.append((r, cell.tab.id))
-          }
-        } else if lane.slot == 0 {
-          site(cell.tab, r.midX, r.midY, 21)
-          hits.append((r, cell.tab.id))
+          if lastLoose { detail(cell) }
+        } else if lastLoose {
+          site(cell.tab, r.midX, r.midY, 22)
         } else {
-          let extra: CGFloat = lane.slot > 9 ? 12 : 0
-          rounded(r.insetBy(dx: 0, dy: 4), 13, NSColor.white.withAlphaComponent(0.075))
+          rounded(r.insetBy(dx: 0, dy: 5), 15, .white.withAlphaComponent(contrast ? 0.18 : 0.085))
           text(
-            String(lane.slot), r.minX + 3, r.midY - 8, 24 + extra, 13, .semibold, 0.94,
-            hue(lane.color), align: .center)
-          for (index, tab) in lane.tabs.prefix(4).enumerated() {
-            let x = r.minX + 38 + extra + CGFloat(index) * 24
-            site(tab, x, r.midY, 17)
-            hits.append((NSRect(x: x - 12, y: r.minY, width: 24, height: r.height), tab.id))
+            String(lane.slot), r.minX + 5, g.axis, cell.numberWidth - 5, 13, .semibold, 1,
+            hue(lane.color), align: .center, numeric: true)
+          for (i, tab) in cell.previews.enumerated() {
+            site(tab, cell.mark(i), g.axis, 18)
           }
           if lane.tabs.count > 4 {
+            let trailing = cell.mark(3) + 14
             text(
-              "+\(lane.tabs.count-4)", r.maxX - 32, r.midY - 7, 30, 11, .medium, 0.75,
-              align: .center)
+              "+\(lane.tabs.count-4)", trailing, g.axis, r.maxX - trailing - 6, 11, .medium, 0.78,
+              align: .center, numeric: true)
           }
-          hits.append((r, cell.tab.id))
         }
       }
-      if g.before { icon("chevron.left", 2, g.axis - 5, .white, side: 10) }
-      if g.after { icon("chevron.right", g.bar.maxX - 12, g.axis - 5, .white, side: 10) }
-      if let lane = g.rows.first?.lane {
-        let x = g.list.minX
-        let offset: CGFloat = lane.slot > 9 ? 12 : 0
-        text(String(lane.slot), x + 16, 9, 18 + offset, 12, .bold, 0.98, hue(lane.color))
-        text(lane.label, x + 33 + offset, 9, g.list.width - 133 - offset, 12, .semibold, 0.85)
-        text(
-          "\(g.selected+1) / \(lane.tabs.count)", g.list.maxX - 93, 9, 76, 12, .medium, 0.64,
-          align: .right)
-      }
-      if s.recovery {
-        text(
-          s.status, 10, g.size.height - 24, g.size.width - 20, 12, .medium, 1, .white,
-          align: .center)
+      if g.before { icon("chevron.left", 9, g.axis, 10, .white.withAlphaComponent(0.73)) }
+      if g.after {
+        icon("chevron.right", g.bar.maxX - 9, g.axis, 10, .white.withAlphaComponent(0.73))
       }
     }
-    for cell in g.rows {
-      detail(cell)
-      hits.append((cell.rect, cell.tab.id))
-    }
+  }
+  override func hitTest(_ point: NSPoint) -> NSView? {
+    guard let g = strip else { return nil }
+    let p = convert(point, from: superview)
+    return g.bar.contains(p) || g.list.contains(p) || g.footer.contains(p) ? self : nil
   }
   override func mouseDown(with event: NSEvent) {
     if let window, window.canBecomeKey {
@@ -366,7 +622,7 @@ final class Board: NSView {
       window.makeFirstResponder(self)
     }
     let point = convert(event.locationInWindow, from: nil)
-    if let hit = hits.first(where: { $0.0.contains(point) }) { select?(hit.1) }
+    if let hit = strip?.hit(point) { select?(hit) }
   }
   override func scrollWheel(with event: NSEvent) {
     if event.phase == .began || event.phase.isEmpty && event.momentumPhase.isEmpty {
@@ -374,49 +630,17 @@ final class Board: NSView {
     }
   }
 }
-
 final class NavigatorPanel: NSPanel {
   var acceptsKeys = false
   override var canBecomeKey: Bool { acceptsKeys || !styleMask.contains(.nonactivatingPanel) }
 }
 
-extension Strip {
-  func outline(ribbon: Bool = false, search: Bool = false, recovery: Bool = false) -> CGPath {
-    func rounded(_ r: NSRect, _ radius: CGFloat) -> CGPath {
-      CGPath(roundedRect: r, cornerWidth: radius, cornerHeight: radius, transform: nil)
-    }
-    if search { return rounded(list, 21) }
-    var path = rounded(bar, ribbon ? 15 : 29)
-    if !list.isEmpty { path = path.union(rounded(list, 21)) }
-    if recovery {
-      let w = min(size.width, 380)
-      path = path.union(
-        rounded(
-          NSRect(x: round((size.width - w) / 2), y: size.height - 30, width: w, height: 30), 15))
-    }
-    return path
-  }
-}
-
-private final class Flipped: NSView {
-  override var isFlipped: Bool { true }
-}
-
 final class Overlay {
-  let board = Board()
+  let board = Board(frame: .zero)
   let panel: NSPanel
-  private let root = Flipped()
-  private let material = Flipped()
-  private let blur = NSVisualEffectView()
-  private let glass = NSGlassEffectView()
-  private let veil = NSView()
-  private let mask = CAShapeLayer()
-  private var previous = [NSRect]()
+  private let glass = NSGlassEffectContainerView()
   private var display: NSScreen?
-  private let inset: CGFloat = 18
-
-  init(ribbon: Bool = false, interactive: Bool = false) {
-    board.ribbon = ribbon
+  init(interactive: Bool = false) {
     panel = NavigatorPanel(
       contentRect: .zero,
       styleMask: interactive ? [.borderless] : [.borderless, .nonactivatingPanel],
@@ -424,32 +648,24 @@ final class Overlay {
     panel.appearance = NSAppearance(named: .darkAqua)
     panel.isOpaque = false
     panel.backgroundColor = .clear
-    panel.hasShadow = false
+    panel.hasShadow = true
     panel.hidesOnDeactivate = false
-    panel.ignoresMouseEvents = ribbon
     panel.level = .floating
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
     panel.animationBehavior = .none
     panel.isReleasedWhenClosed = false
     panel.isMovable = false
-    panel.contentView = root
-    root.wantsLayer = true
-    root.layer?.shadowOffset = CGSize(width: 0, height: -3)
-    root.layer?.shadowOpacity = 0.25
-    root.layer?.shadowRadius = 9
-    material.wantsLayer = true
-    material.layer?.mask = mask
-    blur.material = .hudWindow
-    blur.blendingMode = .behindWindow
-    blur.state = .active
-    glass.style = .regular
-    glass.tintColor = NSColor(white: 0.18, alpha: 0.23)
-    veil.wantsLayer = true
-    root.addSubview(material)
-    material.addSubview(blur)
-    material.addSubview(glass)
-    material.addSubview(veil)
-    root.addSubview(board)
+    glass.spacing = 14
+    glass.wantsLayer = true
+    glass.layer?.shadowColor = NSColor.white.cgColor
+    glass.layer?.shadowRadius = 0.5
+    glass.layer?.shadowOffset = CGSize(width: 0, height: 0.6)
+    glass.layer?.shadowOpacity = 0.58
+    glass.contentView = board
+    let base = NSView()
+    panel.contentView = base
+    base.addSubview(glass)
+    panel.initialFirstResponder = board
   }
   func focusKeys(_ input: Input, enabled: Bool) {
     (panel as? NavigatorPanel)?.acceptsKeys = enabled
@@ -461,40 +677,20 @@ final class Overlay {
       .main!
     display = screen
     let area = screen.visibleFrame
-    let layout = Strip(s, within: area.size, ribbon: board.ribbon)
+    let layout = Strip(s, within: area.size)
     let size = layout.size
-    let y = board.ribbon ? area.maxY - size.height - 7 : area.midY + layout.axis - size.height + 22
+    let y = area.midY + layout.axis - size.height + 22
     let rect = NSRect(
       x: round(area.midX - size.width / 2),
       y: round(max(area.minY + 4, min(area.maxY - size.height - 4, y))), width: size.width,
       height: size.height
-    ).insetBy(dx: -inset, dy: -inset)
-    let bounds = NSRect(origin: .zero, size: size)
-    let shape = [layout.bar, layout.list, bounds]
+    ).insetBy(dx: -4, dy: -4)
     CATransaction.begin()
     CATransaction.setDisableActions(true)
     if panel.frame != rect { panel.setFrame(rect, display: false) }
-    if shape != previous {
-      previous = shape
-      let frame = bounds.offsetBy(dx: inset, dy: inset)
-      material.frame = frame
-      board.frame = frame
-      blur.frame = bounds
-      let simple = layout.list.isEmpty && !s.recovery
-      glass.frame = simple ? bounds : bounds.insetBy(dx: -24, dy: -24)
-      glass.cornerRadius = simple ? (board.ribbon ? 15 : 29) : 0
-      veil.frame = bounds
-      let outline = layout.outline(
-        ribbon: board.ribbon, search: s.query != nil, recovery: s.recovery)
-      mask.frame = bounds
-      mask.contentsScale = screen.backingScaleFactor
-      mask.path = outline
-      var offset = CGAffineTransform(translationX: inset, y: inset)
-      root.layer?.shadowPath = outline.copy(using: &offset)
-    }
-    let solid = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-    veil.layer?.backgroundColor = NSColor(white: 0.135, alpha: solid ? 1 : 0.32).cgColor
-    board.update(s, layout)
+    glass.frame = NSRect(origin: CGPoint(x: 4, y: 4), size: size)
+    board.update(
+      s, layout, motion: visible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     CATransaction.commit()
     if visible && !panel.isVisible {
       if panel.canBecomeKey {
@@ -505,8 +701,9 @@ final class Overlay {
     }
   }
   func hide() {
+    guard display != nil || panel.isVisible else { return }
     display = nil
+    if panel.isVisible { panel.orderOut(nil) }
     board.stop()
-    panel.orderOut(nil)
   }
 }

@@ -10,7 +10,7 @@ Plico samples modifier flags every 100 ms while a browser is paired and every 8 
 
 `Session.swift` owns the gesture state and holds a single request in flight. It queues up to 64 simple navigation inputs during an activation and requires a matching acknowledgement and target before continuing. It drops queued work on focus loss. `Draft.swift` maps tab identities to dense integers, holds the proposed ordering separately and materializes native lanes on moves. `Engine.swift` selects the Blood core in `app/core` or the equivalent Swift path at build time. The historical C++ model remains only as a differential test reference.
 
-`Glass.swift` uses AppKit panels with a shared outline for the glass effect, blur, tint and shadow. Candidate movement has no animation queue. The selection stays on the horizontal strip as rows move vertically. The position indicator ignores mouse events. Site icons come from the browser and have a bounded in-memory cache. Missing sites get initials.
+`Glass.swift` puts the strip, stack and recovery controls inside AppKit `NSGlassEffectView` instances. An `NSGlassEffectContainerView` joins the strip and stack. The selection stays on the horizontal strip while rows move vertically. Layout and hit testing use the same tab identities and bounds. Core Animation handles the reveal and short transitions. Rapid input cancels them and Reduce Motion skips them. When navigation ends, the session clears the panel. Site icons come from the browser and have a bounded in-memory cache. Missing sites get initials. Practice uses local SF Symbols.
 
 ## Browser boundary
 

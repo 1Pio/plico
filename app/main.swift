@@ -82,7 +82,6 @@ var monitor: Any?
 var panelKeys: PanelShortcuts?
 var activity: NSObjectProtocol?
 var termination: NSObjectProtocol?
-var ribbon: Overlay?
 var board: Overlay?
 func finish() {
   history.flush()
@@ -121,9 +120,8 @@ func ownKeyboard() {
   }
 }
 
-func display(_ s: Scene?, _ compact: Scene?) {
+func display(_ s: Scene?) {
   if let s {
-    ribbon?.hide()
     if board == nil { board = Overlay(interactive: demo || manual) }
     board?.board.select = { session.click($0) }
     board?.board.step = { direction in
@@ -134,21 +132,15 @@ func display(_ s: Scene?, _ compact: Scene?) {
   } else {
     if let input { board?.focusKeys(input, enabled: false) }
     board?.hide()
-    if let compact, !demo && !benchmark {
-      if ribbon == nil { ribbon = Overlay(ribbon: true) }
-      ribbon?.show(compact)
-    } else {
-      ribbon?.hide()
-    }
   }
 }
-SiteIcons.shared.changed = { board?.board.needsDisplay = true }
+SiteIcons.shared.changed = { board?.board.refreshIcons() }
 session.render = display
 if test {
   #if !DAILY
     checkKeyboard(sample())
+    runLab(session, Overlay())
   #endif
-  try runLab(session, Overlay(), root.appendingPathComponent("build/Lab/preview.png"))
   finish()
 } else if demo {
   if !demoTest { app.setActivationPolicy(.regular) }
@@ -171,9 +163,9 @@ if test {
     _ = session.press(Chord(code: 11))
     updating = false
   }
-  session.render = { s, c in
+  session.render = { s in
     if let s {
-      display(s, nil)
+      display(s)
     } else if session.pending == nil && !updating {
       _ = session.press(Chord(code: 11))
     }
@@ -242,12 +234,11 @@ if test {
   }
   if manual {
     if !panelTest { app.setActivationPolicy(.regular) }
-    session.render = { s, compact in
+    session.render = { s in
       if let s {
-        display(s, nil)
-      } else if let compact, session.pending == nil {
+        display(s)
+      } else if session.pending == nil, session.base != nil, session.authorized() {
         _ = session.press(Chord(code: 11))
-        if compact.status != "" { board?.board.setAccessibilityHelp(compact.status) }
       }
     }
     session.ready = {

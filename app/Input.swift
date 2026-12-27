@@ -240,7 +240,7 @@ final class Input {
         self.cancelPanel()
       }
       window.makeKey()
-      window.makeFirstResponder(window.contentView?.subviews.last)
+      window.makeFirstResponder(window.initialFirstResponder)
     } else if old?.isKeyWindow == true {
       old?.resignKey()
     }

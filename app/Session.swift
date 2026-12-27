@@ -22,7 +22,7 @@ final class Session {
   let browser: String
   var history: Checkpoints
   var send: ((Request) -> Void)?
-  var render: ((Scene?, Scene?) -> Void)?
+  var render: ((Scene?) -> Void)?
   var inputChanged: (() -> Void)?
   var authorized: () -> Bool = { true }
   private(set) var base: Snapshot?
@@ -129,7 +129,7 @@ final class Session {
     heldKeys.removeAll()
     deferredNavigation.removeAll()
     cancel(redraw: false)
-    render?(nil, nil)
+    render?(nil)
   }
   private func begin(_ next: Mode) {
     guard let s = base, pending == nil else { return }
@@ -397,40 +397,27 @@ final class Session {
   }
   func draw() {
     inputChanged?()
-    guard let s = base, authorized() else {
-      render?(nil, nil)
+    guard let s = base, authorized(), let d = draft else {
+      render?(nil)
       return
     }
     var scene = Scene(
-      browser: browser, lanes: s.lanes, active: s.active, candidate: s.active, status: "")
-    if s.error != nil { scene.status = "Layout changed. Check the browser." }
-    guard let d = draft else {
-      render?(nil, scene)
-      return
-    }
-    scene.lanes = d.layout
-    scene.candidate = d.candidate
+      browser: browser, lanes: d.layout, active: s.active, candidate: d.candidate, status: "")
     scene.moved = d.changed ? moved : nil
-    scene.status =
-      mode == .latched
-      ? "Click or press Return to switch"
-      : "H L   Across      J K   Within      ⇧   Move      1–9   Stack"
     if mode == .recovery {
       let row = checkpoints[index]
       scene.lanes = row.lanes
       scene.candidate = row.active
+      let count = row.tabs.count - s.tabs.count
       scene.status =
-        "← →   Snapshot \(index+1) of \(checkpoints.count)     Return   Restore \(row.tabs.count-s.tabs.count) missing"
+        "\(index+1) of \(checkpoints.count)    ·    Return to restore \(count) \(count == 1 ? "tab":"tabs")"
       scene.recovery = true
     } else if mode == .search || mode == .edit {
       scene.query = query
       scene.lanes = matches(s)
       scene.candidate = selectedHit ?? ""
-      scene.status = "↑ ↓   Choose an open tab       Return   Open"
-    } else if mode == .recent {
-      scene.status = "Recent tabs    ·    Release Control to switch"
     }
     if s.error != nil { scene.status = "Browser changed. Check the layout before retrying." }
-    render?(scene, nil)
+    render?(scene)
   }
 }

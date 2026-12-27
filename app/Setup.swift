@@ -96,14 +96,6 @@
       }
       Divider()
       Toggle(
-        "Show current tab position while browsing",
-        isOn: Binding(
-          get: { model.location },
-          set: {
-            model.location = $0
-            Preferences.defaults.set($0, forKey: "showLocation")
-          }))
-      Toggle(
         "Open at login", isOn: Binding(get: { model.login }, set: { _ in model.toggleLogin() }))
       Label(
         "Shortcuts follow the active browser. No system permission is needed.",

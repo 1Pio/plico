@@ -1,6 +1,6 @@
 # Using Plico
 
-Hold Command briefly to look around, or use a shortcut immediately. Loose tabs appear as individual icons. Numbered clusters represent stacks. The selected stack opens vertically around the highlighted tab. A dot marks the current browser page and an outline marks a moved tab. The position indicator shows a tab's index or its stack name and position. Disable the indicator in Browsers if you prefer.
+Hold Command briefly to look around, or use a shortcut immediately. Each loose tab has its own icon and shows "Loose" when selected. Numbered stacks open vertically with a name and the selected tab's position. A dot marks the page on screen. A short line under an icon shows which tab you moved. The strip disappears when you finish.
 
 | Shortcut                              | Action                                                                |
 | ------------------------------------- | --------------------------------------------------------------------- |

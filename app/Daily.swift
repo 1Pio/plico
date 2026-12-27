@@ -11,7 +11,6 @@
       root.appendingPathComponent("Recovery/" + browser)
     }
     static func saving(_ browser: String) -> Bool { defaults.bool(forKey: "save" + browser) }
-    static var showLocation: Bool { defaults.object(forKey: "showLocation") as? Bool ?? true }
   }
 
   final class BrowserConnection {
@@ -21,14 +20,13 @@
 
     private var histories = [String: Checkpoints]()
     private var board: Overlay?
-    private var ribbon: Overlay?
     var report: ((String) -> Void)?
     var suspended = false
     init(_ browser: String, pid: pid_t) {
       session = Session(browser, Checkpoints(browser: browser))
       input = Input(pid, session)
-      session.render = { [weak self] main, mini in self?.display(main, mini) }
-      SiteIcons.shared.changed = { [weak self] in self?.board?.board.needsDisplay = true }
+      session.render = { [weak self] in self?.display($0) }
+      SiteIcons.shared.changed = { [weak self] in self?.board?.board.refreshIcons() }
     }
     func stop() {
       suspended = true
@@ -38,32 +36,20 @@
       for history in histories.values { history.flush() }
       SiteIcons.shared.clear()
     }
-    private func display(_ main: Scene?, _ mini: Scene?) {
-      if main == nil || suspended { board?.focusKeys(input, enabled: false) }
-      guard !suspended else {
+    private func display(_ scene: Scene?) {
+      guard !suspended, let scene else {
+        board?.focusKeys(input, enabled: false)
         board?.hide()
-        ribbon?.hide()
         return
       }
-      if let main {
-        ribbon?.hide()
-        if board == nil {
-          let overlay = Overlay()
-          overlay.board.select = { [weak session] id in session?.click(id) }
-          overlay.board.step = { [weak session] direction in session?.scroll(direction) }
-          board = overlay
-        }
-        board?.show(main)
-        board?.focusKeys(input, enabled: session.mode.takesFocus)
-      } else {
-        board?.hide()
-        if let mini, Preferences.showLocation || !mini.status.isEmpty {
-          if ribbon == nil { ribbon = Overlay(ribbon: true) }
-          ribbon?.show(mini)
-        } else {
-          ribbon?.hide()
-        }
+      if board == nil {
+        let overlay = Overlay()
+        overlay.board.select = { [weak session] id in session?.click(id) }
+        overlay.board.step = { [weak session] direction in session?.scroll(direction) }
+        board = overlay
       }
+      board?.show(scene)
+      board?.focusKeys(input, enabled: session.mode.takesFocus)
     }
     func receive(_ state: Snapshot) {
       guard !suspended else { return }
@@ -135,7 +121,6 @@
     @Published var enabled = Preferences.defaults.bool(forKey: "Ardia")
     @Published var bridge = false
     @Published var heliumStatus = "Off"
-    @Published var location = Preferences.showLocation
     @Published var login = false
     @Published var cli = false
     @Published var legacy = false
