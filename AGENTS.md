@@ -1,4 +1,4 @@
-# Plico Helium Companion
+# Plico
 
 macOS only. Glance, Stagehand, Zen and Chromium compilation are outside this project.
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.5.0 (source candidate)
+
+- Replace the original Helium companion with Plico for Ardia and Helium on Apple silicon and macOS 26.
+- Register shortcuts when the browser or Practice has focus. No system keyboard permission is required. Shift with a number also sorts tabs in Practice and after Command-B.
+- Preview loose tabs and stacks in a native Liquid Glass strip. Shift moves tabs. The strip disappears when you finish.
+- Use the official Ardia CLI and native search. Reduce the Helium bridge to tab operations, search, icons and local storage.
+- Add in-memory recovery and opt-in encrypted layouts, a sample workspace, permission guidance and rollback for verified installations.
+- Retire the previous custom bindings, history and bookmark suggestions, debugger indicators and opener-aware Backspace. See the keyboard guide before migrating.
+
 ## 0.4.5
 
 - Skip offscreen navigator drawing while retaining every tab in keyboard navigation and accessibility actions. Reuse fallback and audio symbols within each draw.

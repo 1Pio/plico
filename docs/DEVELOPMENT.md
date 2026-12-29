@@ -1,42 +1,39 @@
 # Development
 
-Use macOS with Apple Command Line Tools, Python 3 and Node.js 22 or later. Install formatting dependencies with `npm ci --ignore-scripts`.
+Use macOS 26 on Apple silicon with the corresponding SDK, Python 3 and Node 22 or later. The shipping app has no JavaScript package dependency. The extension runs inside Helium.
 
 ```sh
-bash scripts/build.sh
+npm ci --ignore-scripts
 npm run format:check
-python3 tests/install_test.py
-python3 tests/update_test.py
+PLICO_CORE=swift bash scripts/build.sh
 ```
 
-The build runs C++ model/router, native protocol/state, JavaScript and publication regressions, then builds/signs the app in a staging directory. A verified completed bundle replaces the development app atomically; the prior bundle stays in staging. Build sequentially. `--app-only` is the newcomer path and skips contributor tests; it requires no Node installation.
+The suite builds the lab and daily app sequentially. It exercises generated AppKit events, navigation, layout, recovery with synthetic keys, host registration, extension logic, install, update, interruption and rollback. The automated suite needs no Accessibility or Keychain approval. The daily bundle is at `build/Daily/Plico.app`. Use `bash scripts/build.sh --app-only` for a local build without tests.
 
-Default signing is ad-hoc. `PLICO_SIGNING_IDENTITY` can name a signing identity you own; never distribute its private key. `PLICO_PREPARE_ONLY=1` retains an unsigned candidate without publishing it. Local certificate signing is not Developer ID distribution or notarization.
+The default build selects Blood when `BLOOD` is set to an absolute compiler path or `blood` is on PATH. With Blood 0.0.22 installed, run `PLICO_CORE=blood bash scripts/build.sh` to include the Blood unit tests and differential comparisons with the Swift engine and original C++ navigation model. The Swift path does not require that compiler. Set `PLICO_SIGNING_IDENTITY` only for a signing identity you control. The default is ad hoc. Use Swift Format for Swift, Ruff for Python and the pinned Prettier for JavaScript and docs.
 
-Formatting: Prettier is pinned in package-lock.json. C++/Objective-C++ use `.clang-format`; Python uses Ruff formatting. Review semantic changes independently of formatting.
+## Browser qualification
 
-## Real-browser qualification
+Read the fixture before running it. Use only the official signed browsers and a Mac at normal memory pressure. The lab refuses redirected or unmarked directories. Never point the lab at an everyday profile. Ardia requires its official Command Line plugin. The bang test sends one public search. The conflict test intentionally closes other tabs in a disposable window.
 
 ```sh
-python3 scripts/isolated.py launch --qualify-bridge
-bash scripts/build-input.sh
-PLICO_QUALIFICATION=1 node scripts/reload-qualification.mjs
+bin=build/Lab/Plico.app/Contents/MacOS/Plico
+python3 app/lab/ardia.py bang
+python3 app/lab/ardia.py conflict
+python3 app/lab/ardia.py launch
+"$bin" --check-panel
+bash app/lab/test-ardia.sh
+python3 app/lab/ardia.py baseline
+python3 app/lab/ardia.py rapid
+python3 app/lab/idle.py
+python3 app/lab/ardia.py quit
+python3 app/lab/helium.py --test
+python3 app/lab/helium.py --smoke
+python3 app/lab/helium.py --idle
 ```
 
-Only use the marked isolated profile. Grant Accessibility to the development app when macOS requests it. Qualification must not replace everyday profiles or register a test host in the normal browser data directory. The launcher refuses non-Normal memory pressure and an already running owned profile.
+For manual panel input run `python3 app/lab/ardia.py board` with the hidden lab stopped. This opens a disposable window and a keyable panel. Verify that Command-Shift-4 moves the selected sample tab into stack 4 in Practice. Press Escape to dismiss the screenshot cursor if the system takes priority. Test Shift-4 and check that registrations are released on focus loss. Keep focus stable and use only disposable tabs. Verify keyboard interception on harmless navigation first. Do not send native Command-Shift-K to a personal window.
 
-The native input helper is a separate executable built from `scripts/native-input.mm` with Cocoa, ApplicationServices and Carbon frameworks. It is for explicitly authorized local synthetic-input tests. Use `scripts/native-input.py` rather than invoking it against an arbitrary PID. The wrapper verifies the marked profile/process, and the helper repeatedly checks foreground identity and releases modifiers on exit. Keep the Mac idle during a test. A focus interruption is not a passing product test.
+## Release checks
 
-`qualify-*.mjs` exercises the actual extension and browser; the model tests are separate. Read a fixture before running it. Browser fixtures can create/close test windows and deliberately exercise crash/recovery or beforeunload. Never run those against a personal profile.
-
-## Release checklist
-
-1. Keep app plist, extension manifest and package version consistent. Update the changelog.
-2. Build and run source tests; qualify changed behavior in real isolated Helium.
-3. Test clean artifact install, permission guidance, connect/restart, update, interruption recovery, rollback and uninstall. Retain the last working installation.
-4. Inspect demo pixels, full motion, timestamps, metadata and package content. No profile, raw log, local path, private key or qualification worker may ship.
-5. Audit every intended public ref and GitHub release surface, not only the working tree. Preserve private recovery before history maintenance.
-6. Obtain any required release review approval before changing repository visibility or publishing. Publish versioned source and checksums. Verify anonymous downloads and rendered documentation. State notarization status and compatibility boundaries precisely.
-7. Install the qualified personal update separately and verify its frozen bytes, registration and browser connection.
-
-Source/package checks alone are not evidence of native UI success. Keep detailed local logs ignored; publish a concise qualification statement with explicit limits.
+Check the versions in the app plist, extension manifest and package metadata. Verify a clean build with Apple tools alone. Inspect public diffs and history for personal data and generated files. Run browser tests separately from CI. Verify the exact installed signature, registration, reconnect, shortcut registration and release, window matching, encrypted saves after restart and physical keyboard behavior. Keep a verified rollback copy. Record the limits in [qualification](QUALIFICATION.md). A public source PR does not distribute or notarize an app.
