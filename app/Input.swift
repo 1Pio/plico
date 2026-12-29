@@ -23,7 +23,7 @@ struct Shortcut: Hashable {
       Shortcut(11), Shortcut(46), Shortcut(15, cmdKey | optionKey),
       Shortcut(48, controlKey), Shortcut(48, controlKey | shiftKey),
     ])
-    for key in [4, 37, 38, 40, 123, 124, 125, 126] + Chord.digits {
+    for key in Chord.navigation {
       keys.insert(Shortcut(key))
       keys.insert(Shortcut(key, cmdKey | shiftKey))
     }

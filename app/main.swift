@@ -108,10 +108,10 @@ func ownKeyboard() {
     {
       finish()
     }
-    if session.pending != nil { return nil }
+    if session.pending != nil && session.mode == .hidden { return nil }
     let direct =
       !f.contains(.option) && !f.contains(.control)
-      && [4, 37, 38, 40, 18, 19, 20, 21, 23, 22, 26, 28, 25].contains(code)
+      && Chord.navigation.contains(code)
     return session.press(
       Chord(
         code: code, cmd: direct || f.contains(.command), shift: f.contains(.shift),
@@ -150,17 +150,21 @@ if test {
   var updating = false
   session.send = { r in
     updating = true
-    fixture.active = r.active
-    fixture.lanes = r.lanes
-    if r.type == "close" && fixture.tabs.count > 1 {
-      for i in fixture.lanes.indices { fixture.lanes[i].tabs.removeAll { $0.id == r.active } }
-      fixture.lanes.removeAll { $0.tabs.isEmpty }
-      fixture.active = fixture.tabs[0].id
+    if r.type == "close" {
+      if fixture.tabs.count > 1 {
+        fixture.removeTab(r.active)
+        if fixture.active == r.active {
+          fixture.active = session.draft?.candidate ?? fixture.tabs[0].id
+        }
+      }
+    } else {
+      fixture.active = r.active
+      fixture.lanes = r.lanes
     }
     fixture.revision += 1
     fixture.request = r.request
     session.receive(fixture)
-    _ = session.press(Chord(code: 11))
+    if session.mode == .hidden { _ = session.press(Chord(code: 11)) }
     updating = false
   }
   session.render = { s in
@@ -173,7 +177,7 @@ if test {
   _ = session.press(Chord(code: 11))
   ownKeyboard()
   if demoTest {
-    for (key, text) in [(19, "2"), (38, "j"), (36, "\r"), (40, "k"), (36, "\r"), (36, "\r")] {
+    func keyPress(_ key: Int, _ text: String) {
       for kind in [NSEvent.EventType.keyDown, .keyUp] {
         let event = NSEvent.keyEvent(
           with: kind, location: .zero, modifierFlags: key == 36 || key == 38 ? [] : [.command],
@@ -183,6 +187,9 @@ if test {
         app.sendEvent(event)
       }
       precondition(session.mode == .latched)
+    }
+    for (key, text) in [(19, "2"), (38, "j"), (36, "\r"), (40, "k"), (36, "\r"), (36, "\r")] {
+      keyPress(key, text)
       if key == 19 { precondition(session.draft?.candidate == "2-0") }
       if key == 38 { precondition(session.draft?.candidate == "2-1") }
     }
@@ -203,7 +210,17 @@ if test {
       precondition(session.press(Chord(code: 53, cmd: false)))
       precondition(session.mode == .latched && session.draft?.changed == false)
     }
-    print("PASS Practice focus, repeated selections, Cmd Shift 4 and Shift 4 with cancellation")
+    keyPress(38, "j")
+    keyPress(13, "w")
+    precondition(fixture.active == "2-0" && !fixture.tabs.contains { $0.id == "2-1" })
+    precondition(board?.board.scene?.candidate == "2-2" && board?.board.scene?.active == "2-0")
+    keyPress(40, "k")
+    keyPress(13, "w")
+    precondition(fixture.active == "2-2" && !fixture.tabs.contains { $0.id == "2-0" })
+    precondition(board?.board.scene?.candidate == "2-2")
+    print(
+      "PASS Practice focus, repeated selections, Cmd Shift 4, Shift 4 and Cmd W on background and active tabs"
+    )
     finish()
   }
   DispatchQueue.main.async {

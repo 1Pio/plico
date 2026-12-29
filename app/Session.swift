@@ -9,6 +9,7 @@ extension Mode {
 
 struct Chord {
   static let digits = [18, 19, 20, 21, 23, 22, 26, 28, 25]
+  static let navigation = Set([4, 37, 38, 40, 123, 124, 125, 126] + digits)
   let code: Int
   var cmd = true
   var shift = false
@@ -45,6 +46,8 @@ final class Session {
   private var tapped = false
   private var deferredNavigation = [Chord]()
   private var committedTarget: String?
+  private var closing = [String]()
+  private var keepPage = false
   private var heldKeys = Set<Int>()
   var ready: (() -> Void)?
   var acknowledged: ((Snapshot) -> Void)?
@@ -63,8 +66,11 @@ final class Session {
       if old.window != s.window || !s.focused || old.profile != s.profile {
         deferredNavigation.removeAll()
       }
-      if !old.sameTargets(s) || !s.focused {
+      if !s.focused {
         cancel(redraw: false)
+      } else if !old.sameTargets(s) {
+        let expected = closing.first.map { old.matchesClose(of: $0, in: s) } ?? false
+        if !expected { cancel(redraw: false) }
       }
     }
     let reply = pending != nil && pending == s.request
@@ -86,6 +92,21 @@ final class Session {
     let seen = Set(recent)
     recent += all.filter { !seen.contains($0) }
     if s.error != nil { cancel(redraw: false) }
+    if reply, let id = closing.first {
+      if live.contains(id) || !authorized() {
+        cancel(redraw: false)
+      } else {
+        closing.removeFirst()
+        if let next = closing.first {
+          issue(Request("close", s, target: next))
+          return
+        }
+        if mode == .hidden {
+          finishSelection()
+          return
+        }
+      }
+    }
     draw()
     if reply {
       let queued = deferredNavigation
@@ -115,6 +136,8 @@ final class Session {
     reveal?.cancel()
     tapped = false
     mode = .hidden
+    closing.removeAll()
+    keepPage = false
     draft = nil
     moved = nil
     selectedHit = nil
@@ -132,7 +155,7 @@ final class Session {
     render?(nil)
   }
   private func begin(_ next: Mode) {
-    guard let s = base, pending == nil else { return }
+    guard let s = base, pending == nil || (!closing.isEmpty && mode != .hidden) else { return }
     if draft == nil { draft = Draft(s, recent: recent) }
     mode = next
   }
@@ -143,7 +166,7 @@ final class Session {
     }
     committedTarget = request.type == "commit" && draft?.changed == false ? request.active : nil
     pending = request.request
-    cancel()
+    if closing.isEmpty { cancel() } else { draw() }
     let work = DispatchWorkItem { [weak self] in
       guard let self, self.pending == request.request else { return }
       self.disconnect()
@@ -152,8 +175,33 @@ final class Session {
     DispatchQueue.main.asyncAfter(deadline: .now() + 8, execute: work)
     send?(request)
   }
+  private func closeSelection(_ s: Snapshot) {
+    guard let d = draft, let tab = s.tabs.first(where: { $0.id == d.candidate }),
+      !tab.pinned, closing.count < 64
+    else { return }
+    guard d.removeSelection() else {
+      if pending == nil && s.tabs.count == 1 { issue(Request("close", s, target: tab.id)) }
+      return
+    }
+    keepPage = true
+    closing.append(tab.id)
+    if pending == nil {
+      issue(Request("close", s, target: tab.id))
+    } else {
+      draw()
+    }
+  }
+  private func finishSelection() {
+    guard let s = base, let d = draft else { return }
+    let target = keepPage ? s.active : d.candidate
+    if d.changed || target != s.active {
+      issue(Request("commit", s, target: target, layout: d.changed ? d.layout : s.lanes))
+    } else {
+      cancel()
+    }
+  }
   func commit() {
-    guard let s = base, let d = draft, mode != .hidden else {
+    guard let s = base, draft != nil, mode != .hidden else {
       cancel()
       return
     }
@@ -172,10 +220,11 @@ final class Session {
       } else {
         cancel()
       }
-    } else if d.changed || d.candidate != s.active {
-      issue(Request("commit", s, target: d.candidate, layout: d.changed ? d.layout : s.lanes))
+    } else if !closing.isEmpty {
+      mode = .hidden
+      draw()
     } else {
-      cancel()
+      finishSelection()
     }
   }
   func modifiers(cmd: Bool, ctrl: Bool = false, plain: Bool = true) {
@@ -210,14 +259,19 @@ final class Session {
       resign()
       return false
     }
-    if pending != nil {
+    if pending != nil, !closing.isEmpty, mode != .hidden {
+      let navigate = (k.cmd || mode == .latched) && Chord.navigation.contains(k.code)
+      let action = k.cmd && !k.shift && (k.code == 11 || k.code == 13)
+      guard k.code == 53 || k.code == 36 || (!k.ctrl && !k.alt && (navigate || action)) else {
+        return k.cmd || k.ctrl
+      }
+    } else if pending != nil {
       if k.code == 53 {
         deferredNavigation.removeAll()
+        if !closing.isEmpty { cancel() }
         return true
       }
-      if k.cmd && !k.ctrl && !k.alt
-        && [4, 37, 40, 38, 123, 124, 125, 126, 18, 19, 20, 21, 23, 22, 26, 28, 25].contains(k.code)
-      {
+      if k.cmd && !k.ctrl && !k.alt && Chord.navigation.contains(k.code) {
         if !k.shift, committedTarget != nil, deferredNavigation.count < 64 {
           deferredNavigation.append(k)
         }
@@ -237,7 +291,10 @@ final class Session {
       return true
     }
     if k.code == 36 && mode != .hidden {
-      if !k.repeated { commit() }
+      if !k.repeated {
+        keepPage = false
+        commit()
+      }
       return true
     }
     if mode == .search || mode == .edit {
@@ -303,6 +360,7 @@ final class Session {
     }
     if k.ctrl && !k.cmd && k.code == 48 {
       begin(.recent)
+      keepPage = false
       draft?.advance(k.shift ? .olderBack : .older)
       draw()
       return true
@@ -344,10 +402,12 @@ final class Session {
       }
       return true
     }
-    if k.cmd && !k.shift && (k.code == 13 && mode != .hidden || k.code == 46) {
-      if !k.repeated {
-        issue(Request(k.code == 13 ? "close" : "mute", s, target: draft?.candidate))
-      }
+    if k.cmd && !k.shift && k.code == 13 && mode != .hidden {
+      if !k.repeated { closeSelection(s) }
+      return true
+    }
+    if k.cmd && !k.shift && k.code == 46 {
+      if !k.repeated { issue(Request("mute", s, target: draft?.candidate)) }
       return true
     }
     let arrows = [123, 124, 126, 125]
@@ -356,7 +416,7 @@ final class Session {
     let direction = arrows.firstIndex(of: k.code) ?? (k.cmd || mode == .latched ? key : nil)
     let slot = k.cmd || mode == .latched ? numbers.firstIndex(of: k.code) : nil
     if (k.cmd || mode == .latched) && (direction != nil || slot != nil) {
-      if pending != nil { return true }
+      let previous = draft?.candidate
       if mode != .latched { begin(.held) }
       if k.shift { moved = draft?.candidate }
       if let i = direction {
@@ -366,6 +426,7 @@ final class Session {
       } else if let i = slot {
         draft?.advance(k.shift ? .sort : .stack, slot: i + 1)
       }
+      if draft?.candidate != previous || k.shift { keepPage = false }
       draw()
       return true
     }
@@ -386,18 +447,21 @@ final class Session {
     guard mode == .held || mode == .latched, let d = draft,
       let lane = d.layout.first(where: { $0.tabs.contains(where: { $0.id == d.candidate }) })
     else { return }
+    keepPage = false
     d.advance(lane.slot == 0 ? (delta > 0 ? .right : .left) : (delta > 0 ? .down : .up))
     draw()
   }
   func click(_ id: String) {
-    guard authorized(), mode != .recovery, let s = base, s.tabs.contains(where: { $0.id == id })
+    guard authorized(), mode != .recovery, mode != .hidden, !closing.contains(id),
+      let s = base, s.tabs.contains(where: { $0.id == id })
     else { return }
+    keepPage = false
     if mode == .search || mode == .edit { selectedHit = id } else { draft?.pick(id) }
     commit()
   }
   func draw() {
     inputChanged?()
-    guard let s = base, authorized(), let d = draft else {
+    guard mode != .hidden, let s = base, authorized(), let d = draft else {
       render?(nil)
       return
     }

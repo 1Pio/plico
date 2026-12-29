@@ -170,7 +170,10 @@ def exercise(base):
     report["groups_move_reorder_slots"] = True
     before = state
     state = command(state, "close", active=c["id"])
+    assert state["active"] == a["id"]
     state = command(state, "close", active=d["id"])
+    assert state["active"] == a["id"]
+    report["background_closes_preserved_page"] = True
     assert order(state) == [(5, "Research", "BA")]
     state = command(state, "restore", lanes=before["lanes"])
     assert order(state) == order(before), order(state)
@@ -193,6 +196,10 @@ def exercise(base):
     report["page_visibility_loopback_20"] = timings(shown)
     report["second_raf_loopback_20"] = timings(rendered)
     assert report.get("icon_served") and report.get("icon")
+    state = command(state, "close", active=a["id"])
+    assert state["active"] != a["id"]
+    assert all(t["id"] != a["id"] for lane in state["lanes"] for t in lane["tabs"])
+    report["active_close_selected_survivor"] = True
     report["passed"] = True
 
 

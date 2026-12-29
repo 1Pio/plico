@@ -21,11 +21,11 @@ enum Motion {
 }
 
 final class Draft {
-  private let source: Snapshot
+  private var source: Snapshot
   private let tabs: [Tab]
   private let ids: [String: UInt32]
-  private let recent: [UInt32]
-  private let initial: [UInt32]
+  private var recent: [UInt32]
+  private var initial: [UInt32]
   private var pairs: [UInt32]
   private var memory: [UInt32]
   private var choice: UInt32
@@ -67,6 +67,31 @@ final class Draft {
     if let group = layout.first(where: { $0.tabs.contains { $0.id == id } }), group.slot > 0 {
       memory[group.slot - 1] = n
     }
+  }
+  func removeSelection() -> Bool {
+    guard pairs.count >= 4,
+      let i = stride(from: 0, to: pairs.count, by: 2).first(where: { pairs[$0] == choice }),
+      let original = stride(from: 0, to: initial.count, by: 2).first(where: {
+        initial[$0] == choice
+      })
+    else { return false }
+    let id = candidate
+    let removed = choice
+    if i + 2 < pairs.count && pairs[i + 3] == pairs[i + 1] {
+      choice = pairs[i + 2]
+    } else if i >= 2 && pairs[i - 1] == pairs[i + 1] {
+      choice = pairs[i - 2]
+    } else {
+      advance(.right)
+    }
+    guard choice != removed else { return false }
+    source.removeTab(id)
+    recent.removeAll { $0 == removed }
+    initial.removeSubrange(original...original + 1)
+    pairs.removeSubrange(i...i + 1)
+    materialize()
+    pick(candidate)
+    return true
   }
   func advance(_ motion: Motion, slot: Int = 0) {
     guard choice > 0 else { return }

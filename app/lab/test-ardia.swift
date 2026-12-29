@@ -140,8 +140,34 @@ struct ArdiaRegression {
     precondition(state.lanes.flatMap(\.tabs).map(\.url) == before.tabs.map(\.url))
     precondition(state.lanes[a].color == "blue" && state.lanes[a].name == names[0])
     let saved = state
+    let group = state.lanes[b]
+    state = send(Request("commit", state, target: group.tabs[0].id))
+    publish(state)
+    func key(_ code: Int) {
+      precondition(driver.press(Chord(code: code)) && driver.release(code))
+    }
+    driver.modifiers(cmd: true)
+    key(38)
+    precondition(driver.draft?.candidate == group.tabs[1].id)
+    key(13)
+    precondition(driver.mode == .held && driver.draft?.candidate == group.tabs[2].id)
+    precondition(state.active == group.tabs[0].id && state.tabs.count == saved.tabs.count - 1)
+    precondition(!state.tabs.contains { $0.id == group.tabs[1].id })
+    key(40)
+    precondition(driver.draft?.candidate == state.active)
+    key(13)
+    precondition(driver.mode == .held && !state.tabs.contains { $0.id == group.tabs[0].id })
+    let successor = state.active
+    driver.modifiers(cmd: false)
+    precondition(driver.mode == .hidden && state.active == successor && sent == 4)
+    print("Cmd W closed background and active tabs in Ardia without interrupting navigation")
+    precondition(driver.press(Chord(code: 15, alt: true)) && driver.mode == .recovery)
+    precondition(driver.press(Chord(code: 36, cmd: false)) && sent == 5)
+    precondition(state.lanes[b].tabs.map(\.url) == saved.lanes[b].tabs.map(\.url))
+    print("Recovered two consecutive closes at the front of an Ardia group")
+    let middle = state
     state = send(Request("close", state, target: state.lanes[b].tabs[1].id))
-    state = send(Request("restore", state, target: saved.active, layout: saved.lanes))
+    state = send(Request("restore", state, target: middle.active, layout: middle.lanes))
     precondition(state.lanes[b].tabs.map(\.url) == saved.lanes[b].tabs.map(\.url))
     state = send(Request("commit", state, target: baseline.active))
     for lane in state.lanes where names.contains(lane.name) {

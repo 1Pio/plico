@@ -54,6 +54,29 @@ struct Snapshot: Codable, Equatable {
           && $0.url.utf8.count <= 65536
       } && (all.isEmpty ? active.isEmpty : all.contains { $0.id == active })
   }
+  mutating func removeTab(_ id: String) {
+    var remaining = [Lane]()
+    for var lane in lanes {
+      lane.tabs.removeAll { $0.id == id }
+      guard !lane.tabs.isEmpty else { continue }
+      if lane.slot == 0 && remaining.last?.slot == 0 {
+        remaining[remaining.count - 1].tabs += lane.tabs
+      } else {
+        remaining.append(lane)
+      }
+    }
+    lanes = remaining
+  }
+  func matchesClose(of id: String, in next: Snapshot) -> Bool {
+    var expected = self
+    expected.removeTab(id)
+    if active == id { expected.active = next.active }
+    guard expected.lanes.count == next.lanes.count else { return false }
+    for i in expected.lanes.indices where expected.lanes[i].slot == 0 && next.lanes[i].slot == 0 {
+      expected.lanes[i].id = next.lanes[i].id
+    }
+    return expected.sameTargets(next)
+  }
   func sameTargets(_ other: Snapshot) -> Bool {
     focused == other.focused && windowCount == other.windowCount
       && left == other.left && top == other.top && width == other.width && height == other.height

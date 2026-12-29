@@ -12,9 +12,11 @@ Hold Command briefly to look around, or use a shortcut immediately. Each loose t
 | Control-Tab / Control-Shift-Tab       | Cycle recent tabs, releasing Control to switch                        |
 | Command-B                             | Leave the strip open for arrows, clicks or scrolling                  |
 | Return / Escape                       | Commit / cancel                                                       |
-| Command-W while the navigator is open | Close the highlighted tab                                             |
+| Command-W while the navigator is open | Close the highlighted tab and keep navigating                         |
 | Command-M                             | Toggle mute                                                           |
 | Command-Option-R                      | Preview an earlier layout, choose with arrows and restore with Return |
+
+While holding Command, press W once for each tab you want to close. The highlight moves to a neighbor. Release Command right after closing to keep the page you were reading. Move again and release to switch, or press Return to open the highlighted tab. Closing the displayed page lets the browser choose its replacement. Escape cancels the preview and any unsent closes. It cannot undo a close already sent to the browser.
 
 In Practice or after Command-B, use H, J, K, L, arrows and numbers without Command. Shift-4 sends the selected tab to stack 4. Return applies the change and Escape cancels it. This also works when macOS or another app handles Command-Shift-4. Plico leaves system screenshot settings alone.
 

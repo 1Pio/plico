@@ -58,6 +58,7 @@ func sample() -> Snapshot {
 #if !DAILY
   func runLab(_ session: Session, _ overlay: Overlay) {
     let initial = sample()
+    qualifyClose(initial, overlay)
     let search = Session("Helium", Checkpoints())
     search.receive(initial)
     precondition(search.press(Chord(code: 17)) && search.mode == .search)
@@ -322,6 +323,116 @@ func measure(_ session: Session, finish: @escaping () -> Void) {
 }
 
 #if !DAILY
+  private func qualifyClose(_ initial: Snapshot, _ overlay: Overlay) {
+    var state = initial
+    state.active = "0-3"
+    let session = Session("Helium", Checkpoints())
+    var sent = [Request]()
+    var dismissals = 0
+    session.send = { sent.append($0) }
+    session.render = { scene in
+      if let scene {
+        overlay.show(scene, visible: false)
+        overlay.panel.contentView?.layoutSubtreeIfNeeded()
+        overlay.board.validatePresentation(overlay.board.strip)
+      } else {
+        dismissals += 1
+        overlay.hide()
+      }
+    }
+    func key(_ code: Int, shift: Bool = false) {
+      precondition(session.press(Chord(code: code, shift: shift)))
+      precondition(session.release(code))
+    }
+    func confirm(_ i: Int) {
+      let request = sent[i]
+      precondition(request.type == "close" && request.revision == state.revision)
+      state.removeTab(request.active)
+      state.revision += 1
+      state.request = nil
+      session.receive(state)
+      var reply = state
+      reply.request = request.request
+      session.receive(reply)
+    }
+    session.receive(state)
+    session.modifiers(cmd: true)
+    key(37)
+    let baseline = dismissals
+    key(13)
+    precondition(session.press(Chord(code: 13, repeated: true)))
+    precondition(sent.count == 1 && sent[0].active == "0-4")
+    precondition(overlay.board.scene?.candidate == "0-5" && session.mode == .held)
+    confirm(0)
+    precondition(dismissals == baseline && overlay.board.scene?.active == state.active)
+    session.modifiers(cmd: false)
+    precondition(sent.count == 1 && session.mode == .hidden && overlay.board.scene == nil)
+
+    session.modifiers(cmd: true)
+    key(18)
+    key(38)
+    key(13)
+    key(13)
+    precondition(sent.count == 2 && sent[1].active == "1-1")
+    precondition(overlay.board.scene?.candidate == "1-3")
+    key(40)
+    precondition(overlay.board.scene?.candidate == "1-0")
+    confirm(1)
+    precondition(sent.count == 3 && sent[2].active == "1-2" && session.mode == .held)
+    session.modifiers(cmd: false)
+    precondition(overlay.board.scene == nil && sent.count == 3)
+    confirm(2)
+    precondition(sent.count == 4 && sent[3].type == "commit" && sent[3].active == "1-0")
+    precondition(sent[3].revision == state.revision && sent[3].lanes == state.lanes)
+    session.disconnect()
+
+    session.receive(state)
+    session.modifiers(cmd: true)
+    key(37)
+    key(13)
+    session.modifiers(cmd: false)
+    confirm(4)
+    precondition(sent.count == 5 && session.pending == nil && session.mode == .hidden)
+    state = initial
+    state.active = "0-3"
+    session.disconnect()
+    session.receive(state)
+    session.modifiers(cmd: true)
+    key(18)
+    key(38, shift: true)
+    key(38)
+    key(13)
+    confirm(5)
+    session.modifiers(cmd: false)
+    precondition(sent.count == 7 && sent[6].type == "commit" && sent[6].active == state.active)
+    precondition(sent[6].lanes[1].tabs.map(\.id) == ["1-1", "1-0", "1-3"])
+    session.disconnect()
+
+    for reason in ["escape", "blur", "reorder", "refusal", "page"] {
+      session.receive(state)
+      session.modifiers(cmd: true)
+      key(37)
+      key(13)
+      key(13)
+      let count = sent.count
+      var reply = state
+      reply.request = sent.last!.request
+      reply.revision += 1
+      if reason != "refusal" { reply.removeTab(sent.last!.active) }
+      if reason == "escape" { key(53) }
+      if reason == "blur" { session.resign() }
+      if reason == "reorder" { reply.lanes[0].tabs.reverse() }
+      if reason == "page" { reply.active = "1-0" }
+      session.receive(reply)
+      session.modifiers(cmd: false)
+      precondition(sent.count == count && session.mode == .hidden && session.pending == nil)
+      session.disconnect()
+    }
+    print(
+      "PASS Cmd W held across live changes, rapid closes, release, repeat, focus loss and stale replies"
+    )
+  }
+
   private func qualifySurfaces(_ overlay: Overlay, _ snapshot: Snapshot) {
     let board = overlay.board
     var s = Scene(

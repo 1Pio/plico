@@ -807,7 +807,13 @@ final class Ardia {
           ])
         }
         let retained = Set(ids)
-        if old.filter(retained.contains) != ids {
+        if request.type == "restore", existing != nil {
+          for (id, next) in zip(ids, refs.dropFirst()).reversed() {
+            if let restored = mapped[id] {
+              ops.append(["op": "tab.move", "tabs": [restored], "before": next])
+            }
+          }
+        } else if old.filter(retained.contains) != ids {
           for (first, next) in zip(refs, refs.dropFirst()) {
             ops.append(["op": "tab.move", "tabs": [next], "after": first])
           }

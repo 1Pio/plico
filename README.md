@@ -2,7 +2,7 @@
 
 Plico is a keyboard tab switcher for Ardia and Helium on Apple silicon Macs running macOS 26 or later.
 
-Hold Command and press H or L to move along a strip of loose tabs and numbered stacks. J and K move inside the selected stack. A dot marks the page still on screen. Release Command to switch once, or press Escape to stay put. Add Shift to move a tab. The Liquid Glass strip shows where each tab lives and disappears when you finish.
+Hold Command and press H or L to move along a strip of loose tabs and numbered stacks. J and K move inside the selected stack. A dot marks the page still on screen. Release Command to switch once, or press Escape to stay put. Add Shift to move a tab. Press W while holding Command to close the highlighted tab and keep navigating. Release immediately after a close to stay on the displayed page. The Liquid Glass strip shows where each tab lives and disappears when you finish.
 
 ## Try it
 
